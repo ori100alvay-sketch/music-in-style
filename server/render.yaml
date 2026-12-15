@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: music-in-style-server
+    runtime: node
+    rootDir: server
+    plan: free            # fine for testing; move to a paid instance before launch (free ones sleep when idle)
+    region: frankfurt
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: SEARCH_COUNTRY
+        value: IL
+      - key: STEMS_PROVIDER
+        value: replicate
+      - key: DEMUCS_MODEL
+        value: htdemucs_6s
+      - key: CHORDS_PROVIDER
+        value: magicchords
+      - key: MAX_UPLOAD_MB
+        value: "25"
+      - key: MAX_JOBS_PER_DAY
+        value: "50"
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: REPLICATE_API_TOKEN
+        sync: false
+      - key: YOUTUBE_API_KEY
+        sync: false
+      - key: SPOTIFY_CLIENT_ID
+        sync: false
+      - key: SPOTIFY_CLIENT_SECRET
+        sync: false
+      - key: LALAL_LICENSE_KEY
+        sync: false
