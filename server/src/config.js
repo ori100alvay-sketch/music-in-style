@@ -46,7 +46,16 @@ export function loadConfig(env = process.env) {
     spotifyClientId: env.SPOTIFY_CLIENT_ID || '',
     spotifyClientSecret: env.SPOTIFY_CLIENT_SECRET || '',
 
-    stemsProvider: (env.STEMS_PROVIDER || 'replicate').toLowerCase(),
+    // worker = your own Demucs service on Render (default); replicate and lalal are paid options.
+    stemsProvider: (env.STEMS_PROVIDER || 'worker').toLowerCase(),
+    // Optional second engine, used only if you set it, when the first one is not set up or fails.
+    stemsFallback: String(env.STEMS_FALLBACK || '').toLowerCase().trim(),
+    workerUrl: trimSlash(env.DEMUCS_WORKER_URL || ''),
+    workerToken: String(env.DEMUCS_WORKER_TOKEN || '').trim(),
+    workerWakeSeconds: int(env.DEMUCS_WORKER_WAKE_SECONDS, 150, 0),
+    workerTimeoutMinutes: int(env.DEMUCS_WORKER_TIMEOUT_MINUTES, 12, 1),
+    workerConcurrency: int(env.DEMUCS_WORKER_CONCURRENCY, 1, 1),
+    workerQueueMax: int(env.DEMUCS_WORKER_QUEUE_MAX, 3, 0),
     replicateToken: env.REPLICATE_API_TOKEN || '',
     demucsVersion: env.REPLICATE_DEMUCS_VERSION || DEFAULT_DEMUCS_VERSION,
     demucsModel: env.DEMUCS_MODEL || 'htdemucs_6s',

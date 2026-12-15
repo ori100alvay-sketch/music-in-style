@@ -14,7 +14,7 @@ services:
       - key: SEARCH_COUNTRY
         value: IL
       - key: STEMS_PROVIDER
-        value: replicate
+        value: worker
       - key: DEMUCS_MODEL
         value: htdemucs_6s
       - key: CHORDS_PROVIDER
@@ -24,6 +24,10 @@ services:
       - key: MAX_JOBS_PER_DAY
         value: "50"
       - key: ALLOWED_ORIGINS
+        sync: false
+      - key: DEMUCS_WORKER_URL
+        sync: false
+      - key: DEMUCS_WORKER_TOKEN
         sync: false
       - key: REPLICATE_API_TOKEN
         sync: false

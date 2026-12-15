@@ -11,6 +11,7 @@ import { createSpotify } from './search/spotify.js';
 import { mergeResults } from './search/merge.js';
 import { demucsProvider } from './stems/replicate-demucs.js';
 import { lalalProvider } from './stems/lalal.js';
+import { workerProvider } from './stems/demucs-worker.js';
 import { ALLOWED_STEMS } from './stems/names.js';
 import { magicChordsProvider } from './chords/magicchords.js';
 import { replicateChordsProvider } from './chords/replicate-chords.js';
@@ -41,6 +42,7 @@ export function createApp(config, deps = {}) {
     ? createSpotify({ fetch: fetchImpl, clientId: config.spotifyClientId, clientSecret: config.spotifyClientSecret, now })
     : null;
   const stemsProviders = {
+    worker: workerProvider({ fetch: fetchImpl, config, now, sleep: deps.sleep }),
     replicate: demucsProvider({ fetch: fetchImpl, config }),
     lalal: lalalProvider({ fetch: fetchImpl, config }),
   };
@@ -71,6 +73,13 @@ export function createApp(config, deps = {}) {
     return { p, problem: p.problem() };
   }
 
+  // The optional second stems engine, if STEMS_FALLBACK names one that is set up.
+  function stemsFallback(exceptName) {
+    const fb = stemsProviders[config.stemsFallback];
+    if (!fb || fb.name === exceptName || fb.problem()) return null;
+    return fb;
+  }
+
   async function refresh(job, provider) {
     if (job.status !== 'processing') return job;
     const t = now();
@@ -87,6 +96,7 @@ export function createApp(config, deps = {}) {
       job.status = r.status;
       job.updatedAt = now();
       if (r.progress != null) job.progress = r.progress;
+      job.phase = r.phase || null;
       if (r.error) job.error = r.error;
       if (r.stems) {
         const seen = new Map();
@@ -98,6 +108,7 @@ export function createApp(config, deps = {}) {
         if (job.status === 'succeeded' && !job.stems.length) Object.assign(job, { status: 'failed', error: 'The engine finished but returned no stems.' });
       }
       if (r.result) job.result = r.result;
+      if (job.status === 'failed' && job.kind === 'stems' && !job.fellBack) await tryFallback(job);
     } catch (err) {
       job.pollErrors += 1;
       job.lastPollError = err.message;
@@ -108,13 +119,29 @@ export function createApp(config, deps = {}) {
     return job;
   }
 
+  async function tryFallback(job) {
+    const fb = stemsFallback(job.provider);
+    const upload = fb && store.getUpload(job.uploadId);
+    if (!fb || !upload) return;
+    try {
+      const started = await fb.start({ upload, mediaUrl: mediaUrl(upload), stems: job.requested || DEFAULT_STEMS });
+      Object.assign(job, { fellBack: true, firstError: job.error, error: null, status: 'processing', provider: fb.name, providerRef: started.providerRef, providerSource: started.providerSource || null, stems: undefined, phase: 'fallback', nextPollAt: now() + config.minPollMs, createdAt: now() });
+    } catch (err) {
+      job.error = `${job.error} (the backup engine also failed: ${err.message})`;
+    }
+  }
+
   async function startJob(kind, req, res) {
     requireToken(req);
     limit(rl.jobs, req);
     const body = await readJson(req);
     const upload = store.getUpload(body.uploadId);
     if (!upload) throw new HttpError(404, 'Upload not found or expired. Upload the file again.');
-    const { p, problem } = providerFor(kind);
+    let { p, problem } = providerFor(kind);
+    if (kind === 'stems' && (!p || problem)) {
+      const fb = stemsFallback(p?.name);
+      if (fb) ({ p, problem } = { p: fb, problem: null });
+    }
     if (!p || problem) throw new HttpError(503, `${kind === 'stems' ? 'Stem separation' : 'Chord recognition'} is not configured on the server.`, { detail: problem });
     let stems = DEFAULT_STEMS;
     if (kind === 'stems' && body.stems !== undefined) {
@@ -129,10 +156,18 @@ export function createApp(config, deps = {}) {
       started = await p.start({ upload, mediaUrl: mediaUrl(upload), stems });
     } catch (err) {
       store.dayCount = Math.max(0, store.dayCount - 1);
+      if (err instanceof HttpError) throw err;
       throw new HttpError(502, `The ${kind === 'stems' ? 'stem separation' : 'chord recognition'} service did not accept the file.`, { detail: err.message });
     }
     const job = store.createJob(kind, { provider: p.name, providerRef: started.providerRef, providerSource: started.providerSource || null, uploadId: upload.id, requested: kind === 'stems' ? stems : undefined });
     sendJson(res, 202, { jobId: job.id, status: job.status, provider: p.name, pollUrl: absolute(`/api/${kind}/${job.id}`) });
+  }
+
+  function stemsNote(job) {
+    if (job.provider === 'demucs-worker') {
+      return `Your Demucs worker returns 4 stems: vocals, drums, bass and other (guitar and piano are inside "other"). This server keeps them for ${config.jobTtlMinutes} minutes, or until it restarts.`;
+    }
+    return 'Download or cache the stems soon: the engine keeps them for a limited time (Replicate about 1 hour, LALAL.AI about 24 hours).';
   }
 
   function stemsView(job) {
@@ -141,10 +176,11 @@ export function createApp(config, deps = {}) {
       status: job.status,
       progress: job.progress,
       provider: job.provider,
+      phase: job.status === 'processing' ? job.phase || null : undefined,
       requested: job.requested,
       stems: job.status === 'succeeded' ? (job.stems || []).map((s) => ({ name: s.name, url: absolute(`/api/stems/${job.id}/files/${encodeURIComponent(s.name)}`) })) : [],
       error: job.error || null,
-      note: job.status === 'succeeded' ? 'Download or cache the stems soon: the engine keeps them for a limited time (Replicate about 1 hour, LALAL.AI about 24 hours).' : undefined,
+      note: job.status === 'succeeded' ? stemsNote(job) : undefined,
     };
   }
 
@@ -162,6 +198,7 @@ export function createApp(config, deps = {}) {
   async function proxyStem(req, res, job, name) {
     const stem = (job.stems || []).find((s) => s.name === name);
     if (!stem) throw new HttpError(404, 'Stem not found.');
+    if (stem.file) return serveLocalStem(req, res, stem, name);
     const provider = Object.values(stemsProviders).find((x) => x.name === job.provider);
     const host = new URL(stem.sourceUrl).hostname;
     const ok = provider.allowedHosts.some((h) => (h.startsWith('.') ? host.endsWith(h) : host === h));
@@ -183,6 +220,25 @@ export function createApp(config, deps = {}) {
     for (const h of ['content-length', 'content-range']) { const v = up.headers.get(h); if (v) out[h] = v; }
     res.writeHead(up.status, out);
     Readable.fromWeb(up.body).on('error', () => res.destroy()).pipe(res);
+  }
+
+  async function serveLocalStem(req, res, stem, name) {
+    const st = await fsp.stat(stem.file).catch(() => null);
+    if (!st) throw new HttpError(410, 'This stem is no longer on the server. Run the separation again.');
+    const headers = { 'Content-Type': stem.mime || 'audio/wav', 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600', 'Content-Disposition': `inline; filename="${name}.wav"` };
+    const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
+    if (m && (m[1] || m[2])) {
+      let start = m[1] ? Number(m[1]) : Math.max(0, st.size - Number(m[2]));
+      let end = m[1] && m[2] ? Math.min(Number(m[2]), st.size - 1) : st.size - 1;
+      if (start >= st.size || start > end) {
+        res.writeHead(416, { 'Content-Range': `bytes */${st.size}` });
+        return res.end();
+      }
+      res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 });
+      return fs.createReadStream(stem.file, { start, end }).on('error', () => res.destroy()).pipe(res);
+    }
+    res.writeHead(200, { ...headers, 'Content-Length': st.size });
+    return fs.createReadStream(stem.file).on('error', () => res.destroy()).pipe(res);
   }
 
   async function serveMedia(req, res, token) {
@@ -267,7 +323,7 @@ export function createApp(config, deps = {}) {
         service: 'Music in Style server',
         version: VERSION,
         search: { apple: true, youtube: Boolean(config.youtubeKey), spotify: Boolean(spotify), country: config.searchCountry },
-        stems: { provider: config.stemsProvider, ready: !stems.problem, problem: stems.problem || undefined },
+        stems: { provider: config.stemsProvider, ready: !stems.problem, problem: stems.problem || undefined, fallback: config.stemsFallback ? { provider: config.stemsFallback, ready: Boolean(stemsFallback()) } : undefined },
         chords: { provider: config.chordsProvider, ready: !chords.problem, problem: chords.problem || undefined },
         limits: { maxUploadMb: config.maxUploadMb, maxJobsPerDay: config.maxJobsPerDay },
       });

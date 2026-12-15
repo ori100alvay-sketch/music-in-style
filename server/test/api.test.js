@@ -21,7 +21,7 @@ async function upload(s, body = MP3, headers = {}) {
 }
 
 test('health reports what is configured', async () => {
-  const s = await startServer({ PUBLIC_BASE_URL: 'https://mis.example.com', REPLICATE_API_TOKEN: 'r8', YOUTUBE_API_KEY: 'yt' });
+  const s = await startServer({ PUBLIC_BASE_URL: 'https://mis.example.com', STEMS_PROVIDER: 'replicate', REPLICATE_API_TOKEN: 'r8', YOUTUBE_API_KEY: 'yt' });
   try {
     const h = await (await s.fetch('/health')).json();
     assert.equal(h.ok, true);
@@ -30,7 +30,7 @@ test('health reports what is configured', async () => {
     assert.equal(h.chords.provider, 'magicchords');
     assert.equal(h.chords.ready, true);
   } finally { await s.close(); }
-  const t = await startServer({});
+  const t = await startServer({ STEMS_PROVIDER: 'replicate' });
   try {
     const h = await (await t.fetch('/health')).json();
     assert.equal(h.stems.ready, false);
@@ -149,7 +149,7 @@ test('stems with Demucs on Replicate: start, poll, files streamed through the se
       : new Response(stemBytes, { status: 200, headers: { 'content-type': 'audio/mpeg', 'content-length': String(stemBytes.length) } })),
     (url) => url === 'https://replicate.delivery/xyz/drums.mp3' && new Response('gone', { status: 404 }),
   ]);
-  const s = await startServer({ ...BASE_ENV, REPLICATE_API_TOKEN: 'r8_test' }, f);
+  const s = await startServer({ ...BASE_ENV, REPLICATE_API_TOKEN: 'r8_test', STEMS_PROVIDER: 'replicate' }, f);
   try {
     const { uploadId } = await (await upload(s)).json();
     const token = s.app.store.getUpload(uploadId).token;
@@ -187,7 +187,7 @@ test('stems with Demucs on Replicate: start, poll, files streamed through the se
 
 test('stems refuse bad input, missing config and the daily limit', async () => {
   const f = fakeFetch([(url) => url.endsWith('/predictions') && json({ id: 'p', status: 'starting' }, 201)]);
-  const s = await startServer({ ...BASE_ENV, REPLICATE_API_TOKEN: 'r8', MAX_JOBS_PER_DAY: '1' }, f);
+  const s = await startServer({ ...BASE_ENV, REPLICATE_API_TOKEN: 'r8', MAX_JOBS_PER_DAY: '1', STEMS_PROVIDER: 'replicate' }, f);
   try {
     const { uploadId } = await (await upload(s)).json();
     const post = (body) => s.fetch('/api/stems', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -198,7 +198,7 @@ test('stems refuse bad input, missing config and the daily limit', async () => {
     assert.equal(over.status, 429);
     assert.equal((await over.json()).code, 'daily_limit');
   } finally { await s.close(); }
-  const t = await startServer({ ALLOWED_ORIGINS: 'https://site.example.com', REPLICATE_API_TOKEN: 'r8' });
+  const t = await startServer({ ALLOWED_ORIGINS: 'https://site.example.com', REPLICATE_API_TOKEN: 'r8', STEMS_PROVIDER: 'replicate' });
   try {
     const { uploadId } = await (await upload(t)).json();
     const r = await t.fetch('/api/stems', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uploadId }) });
@@ -209,7 +209,7 @@ test('stems refuse bad input, missing config and the daily limit', async () => {
 
 test('a provider error does not use up the daily limit', async () => {
   const f = fakeFetch([(url) => url.endsWith('/predictions') && json({ detail: 'Invalid token' }, 401)]);
-  const s = await startServer({ ...BASE_ENV, REPLICATE_API_TOKEN: 'bad', MAX_JOBS_PER_DAY: '1' }, f);
+  const s = await startServer({ ...BASE_ENV, REPLICATE_API_TOKEN: 'bad', MAX_JOBS_PER_DAY: '1', STEMS_PROVIDER: 'replicate' }, f);
   try {
     const { uploadId } = await (await upload(s)).json();
     const post = () => s.fetch('/api/stems', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uploadId }) });
@@ -305,7 +305,7 @@ test('failed jobs and jobs that run too long are reported', async () => {
     (url) => url.endsWith('/predictions') && json({ id: 'slow', status: 'starting' }, 201),
     (url) => url.endsWith('/predictions/slow') && json({ id: 'slow', status: 'processing' }),
   ]);
-  const s = await startServer({ ...BASE_ENV, REPLICATE_API_TOKEN: 'r8', JOB_TIMEOUT_MINUTES: '1' }, f, { now: () => t });
+  const s = await startServer({ ...BASE_ENV, REPLICATE_API_TOKEN: 'r8', JOB_TIMEOUT_MINUTES: '1', STEMS_PROVIDER: 'replicate' }, f, { now: () => t });
   try {
     const { uploadId } = await (await upload(s)).json();
     const { jobId } = await (await s.fetch('/api/stems', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uploadId }) })).json();

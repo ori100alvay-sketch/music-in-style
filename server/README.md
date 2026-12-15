@@ -24,7 +24,7 @@ node --env-file=.env server.js
 | GET | `/api/search?q=…&limit=20&sources=apple,youtube,spotify` | Search; one result per song with a link per source |
 | POST | `/api/uploads` | Body: the raw audio file. Headers: `Content-Type`, optional `X-File-Name` (URL-encoded). Returns `uploadId` |
 | POST | `/api/stems` | JSON `{ uploadId, stems? }` → `202 { jobId, pollUrl }` |
-| GET | `/api/stems/:jobId` | `{ status: processing|succeeded|failed, progress, stems: [{ name, url }] }` |
+| GET | `/api/stems/:jobId` | `{ status: processing|succeeded|failed, phase, progress, stems: [{ name, url }] }` (phase for the worker: queued, waking, separating, unpacking) |
 | GET | `/api/stems/:jobId/files/:name` | The stem audio, streamed through the server (supports Range for seeking) |
 | POST | `/api/chords` | JSON `{ uploadId }` → `202 { jobId, pollUrl }` |
 | GET | `/api/chords/:jobId` | `{ status, key, keySource, bpm, chords: [{ start, end, chord }] }` |
@@ -47,7 +47,8 @@ let st; do { await new Promise(r => setTimeout(r, 4000)); st = await fetch(job.p
 
 | Job | Default | Switch | Notes |
 |---|---|---|---|
-| Stems | **Demucs on Replicate** (`htdemucs_6s`) | `STEMS_PROVIDER=lalal` | Demucs is Meta's open-source model; pay per run on Replicate. `htdemucs_6s` adds guitar and piano (piano is weak). `DEMUCS_MODEL=htdemucs_ft` = 4 stems, cleaner, slower. LALAL.AI is cleaner and splits electric/acoustic guitar, but bills song minutes × stems. |
+| Stems | **Your own Demucs worker** (`demucs-worker/` in the music-in-style repo, its own Render service) | `STEMS_PROVIDER=replicate` or `lalal`; `STEMS_FALLBACK=replicate` uses a paid engine only when the worker fails | The worker runs open-source Demucs (`mdx_q`) on your own Render service: no per-song fee, 4 stems (vocals, drums, bass, other), max 25 MB and 8 minutes. Set `DEMUCS_WORKER_URL` and `DEMUCS_WORKER_TOKEN` (the same secret as on the worker; sent as `X-Worker-Token`). This server wakes a sleeping worker through `/health`, runs one song at a time (`DEMUCS_WORKER_QUEUE_MAX` more may wait), and keeps the WAV stems on its own disk for `JOB_TTL_MINUTES`. A free Render instance may not have enough memory to run Demucs. |
+| Stems (paid) | Demucs on Replicate (`htdemucs_6s`) | `STEMS_PROVIDER=replicate` / `lalal` | Demucs is Meta's open-source model; pay per run on Replicate. `htdemucs_6s` adds guitar and piano (piano is weak). `DEMUCS_MODEL=htdemucs_ft` = 4 stems, cleaner, slower. LALAL.AI is cleaner and splits electric/acoustic guitar, but bills song minutes × stems. |
 | Chords | **Magic Chords** | `CHORDS_PROVIDER=replicate` | Magic Chords is free and gives chords, key and tempo, but its API is not publicly documented and its terms don't state commercial use. The Replicate option (`triadmusic/chord-detection-cnn-lstm`) gives chords only; the server estimates the key from them. Its output format is not documented, so verify with one real song. |
 | Search | Apple iTunes Search (no key), YouTube Data API v3, Spotify Web API | `sources=` query | Results are cached (`SEARCH_CACHE_MINUTES`) because YouTube allows about 100 searches a day by default and Apple about 20 calls a minute. Since Feb 2026 Spotify returns at most 10 results and its app owner needs Spotify Premium. |
 
@@ -58,7 +59,7 @@ Considered and not wired: AudioShake (enterprise, contact sales), Music.AI/Moise
 - CORS: only this server's own address and `ALLOWED_ORIGINS`. Other websites get 403 on `/api/*`.
 - Rate limits per IP (search, uploads, jobs, polls, files) and a global `MAX_JOBS_PER_DAY` cap so costs can't run away.
 - Uploads: size limit (`MAX_UPLOAD_MB`), audio-only check by file signature, unguessable temporary links, automatic deletion.
-- Stem downloads only from the engine's own hosts (replicate.delivery, d.lalal.ai, media.lalal.ai).
+- Stem downloads only from the engine's own hosts (replicate.delivery, d.lalal.ai, media.lalal.ai), or from this server's disk for the Demucs worker.
 - Optional `APP_ACCESS_TOKEN` (header `X-App-Token`). It only stops casual abuse, because a website can't hide it; real protection comes with user accounts and payment.
 - Single instance: jobs and uploads are kept in memory and a temp folder. For several instances, move them to Redis and object storage.
 

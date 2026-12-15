@@ -48,3 +48,40 @@ export async function startServer(env = {}, fetchImpl = fakeFetch([]), deps = {}
 // The smallest buffers that pass the audio check.
 export const MP3 = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(200, 1)]);
 export const WAV = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WAVE'), Buffer.alloc(100)]);
+
+// Builds a ZIP like Python's zipfile does (deflate by default). CRCs are left at 0: the reader does not check them.
+export async function makeZip(files, { method = 8 } = {}) {
+  const { deflateRawSync } = await import('node:zlib');
+  const locals = [];
+  const cens = [];
+  let offset = 0;
+  for (const [name, content] of Object.entries(files)) {
+    const data = Buffer.from(content);
+    const body = method === 8 ? deflateRawSync(data) : data;
+    const n = Buffer.from(name);
+    const loc = Buffer.alloc(30);
+    loc.writeUInt32LE(0x04034b50, 0); loc.writeUInt16LE(20, 4); loc.writeUInt16LE(method, 8);
+    loc.writeUInt32LE(body.length, 18); loc.writeUInt32LE(data.length, 22); loc.writeUInt16LE(n.length, 26);
+    const cen = Buffer.alloc(46);
+    cen.writeUInt32LE(0x02014b50, 0); cen.writeUInt16LE(20, 4); cen.writeUInt16LE(20, 6); cen.writeUInt16LE(method, 10);
+    cen.writeUInt32LE(body.length, 20); cen.writeUInt32LE(data.length, 24); cen.writeUInt16LE(n.length, 28); cen.writeUInt32LE(offset, 42);
+    locals.push(loc, n, body);
+    cens.push(cen, n);
+    offset += loc.length + n.length + body.length;
+  }
+  const cenBuf = Buffer.concat(cens);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  const count = Object.keys(files).length;
+  eocd.writeUInt16LE(count, 8); eocd.writeUInt16LE(count, 10); eocd.writeUInt32LE(cenBuf.length, 12); eocd.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, cenBuf, eocd]);
+}
+
+export async function waitFor(fn, { tries = 200, ms = 10 } = {}) {
+  for (let i = 0; i < tries; i += 1) {
+    const v = await fn();
+    if (v) return v;
+    await new Promise((r) => setTimeout(r, ms));
+  }
+  throw new Error('waitFor: gave up');
+}

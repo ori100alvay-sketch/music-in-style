@@ -89,7 +89,8 @@ test('rate limiter and config defaults', () => {
   const c = loadConfig({ RENDER_EXTERNAL_URL: 'https://x.onrender.com/', ALLOWED_ORIGINS: 'https://a.com, https://b.com/' });
   assert.equal(c.publicBaseUrl, 'https://x.onrender.com');
   assert.deepEqual(c.allowedOrigins, ['https://a.com', 'https://b.com']);
-  assert.equal(c.stemsProvider, 'replicate');
+  assert.equal(c.stemsProvider, 'worker');
+  assert.equal(c.stemsFallback, '');
   assert.equal(c.chordsProvider, 'magicchords');
   assert.equal(c.legacyAnalyzeUrl, false);
 });
