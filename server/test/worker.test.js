@@ -164,3 +164,41 @@ test('worker engine: setup problems, file types and a busy queue', async () => {
     assert.match((await third.json()).error, /busy/);
   } finally { await s.close(); }
 });
+
+test('stems engine status: asleep, ready, not set up, and cached', async () => {
+  let up = false;
+  let calls = 0;
+  const f = fakeFetch([(url) => {
+    if (url !== `${W}/health`) return undefined;
+    calls += 1;
+    return up ? json({ ok: true, engine: 'demucs', readyForSeparation: true, model: 'mdx_q' }) : new Response('', { status: 502 });
+  }]);
+  let t = 1_000_000;
+  const s = await startServer(ENV, f, { ...noSleep, now: () => t });
+  try {
+    let st = await (await s.fetch('/api/stems/engine')).json();
+    assert.equal(st.provider, 'worker');
+    assert.equal(st.state, 'asleep');
+    assert.deepEqual(st.stems, ['vocals', 'drums', 'bass', 'other']);
+    up = true;
+    st = await (await s.fetch('/api/stems/engine')).json();
+    assert.equal(st.state, 'asleep', 'cached for 30 seconds');
+    assert.equal(calls, 1);
+    t += 31_000;
+    st = await (await s.fetch('/api/stems/engine')).json();
+    assert.equal(st.state, 'ready');
+    assert.equal(st.model, 'mdx_q');
+    assert.equal(st.busy, false);
+  } finally { await s.close(); }
+  const n = await startServer({ ...ENV, DEMUCS_WORKER_TOKEN: '' });
+  try {
+    const st = await (await n.fetch('/api/stems/engine')).json();
+    assert.equal(st.configured, false);
+    assert.match(st.problem, /DEMUCS_WORKER_TOKEN/);
+  } finally { await n.close(); }
+  const r = await startServer({ STEMS_PROVIDER: 'replicate', REPLICATE_API_TOKEN: 'r8', PUBLIC_BASE_URL: 'https://mis.example.com' });
+  try {
+    const st = await (await r.fetch('/api/stems/engine')).json();
+    assert.deepEqual(st, { provider: 'replicate', configured: true });
+  } finally { await r.close(); }
+});

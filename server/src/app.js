@@ -341,6 +341,13 @@ export function createApp(config, deps = {}) {
       return sendJson(res, 201, { uploadId: upload.id, bytes: upload.bytes, format: upload.ext, expiresAt: new Date(upload.expiresAt).toISOString() });
     }
     if ((m === 'GET' || m === 'HEAD') && (mm = /^\/media\/([A-Za-z0-9_-]{20,64})$/.exec(p))) return serveMedia(req, res, mm[1]);
+    if (m === 'GET' && p === '/api/stems/engine') {
+      limit(rl.polls, req);
+      const { p: prov, problem } = providerFor('stems');
+      const extra = prov && typeof prov.status === 'function' ? await prov.status() : { configured: !problem, problem: problem || undefined };
+      const fb = config.stemsFallback ? { provider: config.stemsFallback, ready: Boolean(stemsFallback()) } : undefined;
+      return sendJson(res, 200, { provider: config.stemsProvider, stems: prov?.stemCount === 4 ? ['vocals', 'drums', 'bass', 'other'] : undefined, ...extra, fallback: fb }, { 'Cache-Control': 'no-store' });
+    }
     if (m === 'POST' && p === '/api/stems') return startJob('stems', req, res);
     if (m === 'POST' && p === '/api/chords') return startJob('chords', req, res);
     if (m === 'GET' && (mm = /^\/api\/(stems|chords)\/([A-Za-z0-9_-]{10,64})$/.exec(p))) {

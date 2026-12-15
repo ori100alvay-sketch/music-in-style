@@ -23,6 +23,7 @@ node --env-file=.env server.js
 | GET | `/health` | Status and which services are configured |
 | GET | `/api/search?q=…&limit=20&sources=apple,youtube,spotify` | Search; one result per song with a link per source |
 | POST | `/api/uploads` | Body: the raw audio file. Headers: `Content-Type`, optional `X-File-Name` (URL-encoded). Returns `uploadId` |
+| GET | `/api/stems/engine` | Whether stem separation is set up and, for the Demucs worker, its state: `ready`, `awake`, `asleep` (the first song will take longer while it wakes) or `not_installed`, plus `busy` and `waiting` |
 | POST | `/api/stems` | JSON `{ uploadId, stems? }` → `202 { jobId, pollUrl }` |
 | GET | `/api/stems/:jobId` | `{ status: processing|succeeded|failed, phase, progress, stems: [{ name, url }] }` (phase for the worker: queued, waking, separating, unpacking) |
 | GET | `/api/stems/:jobId/files/:name` | The stem audio, streamed through the server (supports Range for seeking) |

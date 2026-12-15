@@ -119,8 +119,32 @@ export function workerProvider({ fetch, config, now = Date.now, sleep = (ms) => 
     }
   }
 
+  // A quick look at the worker for the website, cached so page loads don't hammer it.
+  // It does not wait for a sleeping worker: "asleep" just means the first song will take longer.
+  let statusCache = null;
+  async function status() {
+    const p = problem();
+    if (p) return { configured: false, problem: p };
+    if (statusCache && now() - statusCache.at < 30_000) return statusCache.value;
+    let value;
+    try {
+      const r = await fetch(`${base}/health`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(4000) });
+      const h = r.ok ? await r.json().catch(() => ({})) : {};
+      if (!r.ok) value = { configured: true, reachable: false, state: 'asleep' };
+      else if (h.ok !== true) value = { configured: true, reachable: true, state: 'not_installed' };
+      else value = { configured: true, reachable: true, state: h.readyForSeparation === true ? 'ready' : 'awake', model: typeof h.model === 'string' ? h.model.slice(0, 40) : undefined };
+    } catch {
+      value = { configured: true, reachable: false, state: 'asleep' };
+    }
+    value.busy = running > 0;
+    value.waiting = queue.length;
+    statusCache = { at: now(), value };
+    return value;
+  }
+
   return {
     name: 'demucs-worker',
+    status,
     stemCount: 4,
     problem,
     async start({ upload }) {
