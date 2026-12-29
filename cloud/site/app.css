@@ -680,7 +680,7 @@ html.hc svg text{-webkit-text-stroke:0}
 .trM i{display:block;width:44px;height:3px;border-radius:2px;background:linear-gradient(90deg,transparent,var(--ch) 30%,var(--ch) 70%,transparent);opacity:.5;box-shadow:0 0 9px -2px var(--ch);transition:opacity .2s,width .25s}
 .trM:hover i,.trM:focus-visible i{opacity:1;width:58px}.trM:focus-visible{outline:2px solid var(--ch);outline-offset:2px}
 #song.trm .trM i{width:28px;opacity:.85}
-@media not ((orientation:landscape) and (max-height:520px)){#song.trm:not([data-mode=c]) #oC,#song.trm:not([data-mode=c]) #srcH,#song.trm:not([data-mode=c]) #src,#song.trm:not([data-mode=c]) #tmr,#song.trm:not([data-mode=c]) #trr>:not(#bB):not(#bP):not(#bF):not(#bN):not(#bL):not(#bM){display:none!important}#song.trm:not([data-mode=c]) #pos{margin-block:2px 8px}}
+@media not ((orientation:landscape) and (max-height:520px)){#song.trm:not([data-mode=c]) #oC,#song.trm:not([data-mode=c]) #srcH,#song.trm:not([data-mode=c]) #src,#song.trm:not([data-mode=c]) #trr>:not(#bB):not(#bP):not(#bF):not(#bN):not(#bL):not(#bM){display:none!important}#song.trm:not([data-mode=c]) #pos{margin-block:2px 8px}}
 @media(prefers-reduced-motion:reduce){.trM i{transition:none}}
 /* phone on its side: the player is a side column, so shrinking it gives the song nothing */
 @media (orientation:landscape) and (max-height:520px){.trM{display:none}}

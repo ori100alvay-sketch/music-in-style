@@ -110,21 +110,21 @@ async function voices() { for (const [k] of WORDS) if (!VO[k]) try { const r = a
 let tm = 0, lu = null, exp = null, hop = null, q = null, loop = false, ci = 0, cnt = null, arm = 0;
 const secAt = u => { const S = G ? G.sec : []; let i = S.length - 1; while (i > 0 && S[i].a > u + 1e-3) i--; return Math.max(0, i); };
 /* what comes after part i, and from where the jump leaves; null = simply go on */
-function plan(u) { if (!G) return null; const i = secAt(u), s = G.sec[i]; if (q) return { from: q.from ?? s.z, to: G.sec[q.i].a, i: q.i }; if (loop) return { from: s.z, to: s.a, i }; return null; }
+function plan(u) { if (!G) return null; const i = secAt(u), s = G.sec[i]; if (q) return { from: q.from ?? s.z, to: G.sec[q.i].a, i: q.i }; if (loop) return { from: s.z, to: s.a, i }; if (i === G.sec.length - 1) { const m = E.more(); if (m != null) return { from: s.z, to: m, i: secAt(m + .01), lap: 1 }; } /* the band goes round again */ return null; }
 function events(a, z, fr) { /* beats in [a, z), with what is said on them. fr: { at: where the next part starts, i: which part it is } */
   const B = G.b, o = []; let lo = 0, hi = B.length; while (lo < hi) { const m = lo + hi >> 1; if (B[m] < a - 1e-6) lo = m + 1; else hi = m; }
   for (let i = lo; i < B.length && B[i] < z - 1e-6; i++) o.push({ u: B[i], d: G.d[i], i }); if (!fr) return o;
   let e = B.length; for (let i = 0; i < B.length; i++) if (B[i] >= fr.at - .06 * (E.rec() ? 1 : .1)) { e = i; break; } for (const x of o) { const k = x.i - (e - G.bpb); if (k >= 0 && k < G.bpb) x.say = k ? k + 1 : 's'; } return o;
 }
-function put(L, at, name, k) { for (const x of L) { const t = at(x.u); if (t < E.ctx().currentTime - .005) continue; if (O.click) tick1(t, x.d); if (O.guide && x.say) x.say === 's' ? (k || name) && speak(t, k || '?', name) : x.say <= 4 && speak(t, String(x.say)); } }
+function put(L, at, name, k) { for (const x of L) { const t = at(x.u) + E.lat(); if (t < E.ctx().currentTime - .005) continue; if (O.click) tick1(t, x.d); if (O.guide && x.say) x.say === 's' ? (k || name) && speak(t, k || '?', name) : x.say <= 4 && speak(t, String(x.say)); } }
 function run() {
   if (!on || !G) return; const P = E.P(), ac = E.ctx(); if (!P.on) { if (lu !== null) { lu = null; hop = null; hush(); } return; }
   const u = E.now(), r = E.rate(), at0 = E.at(u); if (at0 == null) return; const u1 = u + (document.hidden ? 1.3 : .22) * r;
-  if (hop && ac.currentTime >= hop.T) { lu = Math.max(hop.lu ?? hop.to, hop.to); hop = null; exp = null; if (q) q = null; draw(); }
+  if (hop && ac.currentTime >= hop.T) { lu = Math.max(hop.lu ?? hop.to, hop.to); if (hop.lap) E.lap(); hop = null; exp = null; if (q) q = null; draw(); }
   if (lu === null || exp != null && Math.abs(u - exp.u - (ac.currentTime - exp.t) * r) > .12 * r && !hop) { hush(); lu = u; }
   exp = { u, t: ac.currentTime };
   const pl = plan(u), nx = G.sec[secAt(u) + 1];
-  if (pl && !hop && !arm && (pl.from - u) / r < 1.2) { arm = 1; const my = tok, to = pl.to; E.hop(pl.from, to).then(t => { arm = 0; if (my !== tok || !t) return; hop = { T: t, from: pl.from, to, lu: null }; }, () => { arm = 0; }); }
+  if (pl && !hop && !arm && (pl.from - u) / r < 1.2) { arm = 1; const my = tok, to = pl.to; E.hop(pl.from, to).then(t => { arm = 0; if (my !== tok || !t) return; hop = { T: t, from: pl.from, to, lu: null, lap: pl.lap }; }, () => { arm = 0; }); }
   const lim = hop ? hop.from - 1e-3 : pl ? pl.from - 1e-3 : Infinity, tg = hop && !pl ? null : pl ? { at: pl.from, i: pl.i } : nx ? { at: nx.a, i: nx.i } : null;
   if (lu < Math.min(u1, lim)) { const z = Math.min(u1, lim); put(events(lu, z, tg), E.at, tg && G.sec[tg.i].n, tg && G.sec[tg.i].k); lu = z; }
   if (hop) { const z = hop.to + (ac.currentTime + (document.hidden ? 1.3 : .22) - hop.T) * r; if (z > hop.to) { const a = hop.lu ?? hop.to - 1e-3; if (z > a) { put(events(a, z, null), x => hop.T + (x - hop.to) / r); hop.lu = z; } } }
@@ -136,7 +136,7 @@ async function start() {
   if (!O.ci || k < 0 || k + 1 >= B.length) { ci = 0; E.play(); return ui(); }
   /* count in at the tempo of the place we start from; the first counted-in beat lands exactly on a beat of the song */
   const per1 = (B[k + 1] - B[k]) / r, n = O.ci * G.bpb, lead = (B[k] - off) / r, t0 = ac.currentTime + .25 + Math.max(0, lead - n * per1), T0 = t0 + n * per1 - lead, s = G.sec[secAt(off + .01)];
-  for (let i = 0; i < n; i++) { const t = t0 + i * per1, c = i % G.bpb; if (O.click || !O.guide) tick1(t, !c); if (O.guide) { if (n > G.bpb && i < G.bpb && !c && s.k) speak(t, s.k, s.n); else if (c < 4) speak(t, String(c + 1)); } }
+  for (let i = 0; i < n; i++) { const t = t0 + i * per1 + E.lat(), c = i % G.bpb; if (O.click || !O.guide) tick1(t, !c); if (O.guide) { if (n > G.bpb && i < G.bpb && !c && s.k) speak(t, s.k, s.n); else if (c < 4) speak(t, String(c + 1)); } }
   cnt = { t0, per: per1, n }; E.play(T0); ci = 0; lu = off; exp = null; hold = T0; ui();
 }
 let hold = 0;

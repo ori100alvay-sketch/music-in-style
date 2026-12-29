@@ -1,10 +1,11 @@
 /* Music in Style: separating the original song into vocals, guitar, piano, bass, drums and the rest, inside the browser.
    Runs as a Web Worker. The model is HT-Demucs v4, six instruments (htdemucs_6s, by Meta) in ONNX, with its weights stored as 16-bit numbers
-   and widened back to 32-bit when the session starts, so the result is the same as the full model.
+   and widened back to 32-bit while it runs. Two changes in the file itself keep it small in memory (400 MB instead of 2.3 GB, same result):
+   attention is worked out 336 queries at a time, and the batch size is left open, so the runtime cannot hold encoder buffers for the decoder.
    The spectrogram code around the model follows demucs-js by Kevin Gibbons (MIT), with the inverse STFT length
    fixed (the original read past the end of each row). Model runtime: onnxruntime-web 1.23.0 (MIT). See LICENSE.txt.
 
-   Message in:  {t:'run', L:Float32Array, R:Float32Array}   (44.1 kHz stereo, transferred)
+   Message in:  {t:'run', L:Int16Array, R:Int16Array}   (44.1 kHz stereo, transferred)
    Messages out: {t:'p', x:0..1, phase}   {t:'ep', ep}   {t:'blk', s:[Int16Array]}   {t:'done', ch:[...], n, ep}   {t:'err', msg, code}
    Each blk is the next stretch of the song: one interleaved stereo array per instrument, in the order of ch. The page writes it to the
    device at once, so a whole separated song is never held in memory. */
@@ -15,7 +16,7 @@
   /* model output order, and the app's names for them (the app calls "the rest" strings) */
   const SRC = ['drums', 'bass', 'other', 'vocals', 'guitar', 'piano'];
   const OUT_CH = ['vocals', 'guitar', 'piano', 'bass', 'drums', 'strings'], PURE = [3, 4, 5, 1, 0]; /* the last one is made from what is left */
-  const MODEL = { parts: ['h1.bin', 'h2.bin'], bytes: 59892055, key: 'htdemucs6-h-1' }, OLD = 'htdemucs-h-1';
+  const MODEL = { parts: ['h3.bin', 'h4.bin'], bytes: 59916173, key: 'htdemucs6-h-2' }, OLD = ['htdemucs-h-1', 'htdemucs6-h-1'];
 
   /* ---------- FFT (radix 2, tables made once) ---------- */
   const N = NFFT, LOG = 12, REV = new Uint16Array(N), COS = new Float64Array(N / 2), SIN = new Float64Array(N / 2);
@@ -113,7 +114,7 @@
       else { const a = new Uint8Array(await r.arrayBuffer()); buf.set(a, got); got += a.length; say(got / MODEL.bytes); }
     }
     if (got !== MODEL.bytes) throw Object.assign(new Error('size'), { code: 'download' });
-    try { await idb('readwrite', s => { s.delete(OLD); return s.put(buf.buffer, MODEL.key); }); } catch (e) { }
+    try { await idb('readwrite', s => { OLD.forEach(k => s.delete(k)); return s.put(buf.buffer, MODEL.key); }); } catch (e) { }
     return buf;
   }
   /* onnxruntime-web: the scripts come from the jsDelivr npm CDN (allowed for the page's scripts), the .wasm binary
@@ -137,7 +138,8 @@
     for (const ep of eps) {
       try {
         if (sess) { try { await sess.release(); } catch (e) { } sess = null; }
-        sess = await ortLib.InferenceSession.create(bytes, { executionProviders: [ep], graphOptimizationLevel: 'all' });
+        sess = await ortLib.InferenceSession.create(bytes, { executionProviders: [ep], enableCpuMemArena: false, enableMemPattern: false,
+          graphOptimizationLevel: ep === 'wasm' ? 'disabled' : 'all' /* on the CPU: no second, widened copy of the weights */ });
         sessEp = ep; return sess;
       } catch (e) { last = e; sess = null; }
     }
@@ -164,9 +166,9 @@
   async function separate(L, R, say) {
     const n = L.length;
     /* normalise like demucs (whole-song mean and spread of the mono mix) */
-    let mu = 0, sq = 0; for (let i = 0; i < n; i++) { const v = (L[i] + R[i]) / 2; mu += v; sq += v * v; }
+    let mu = 0, sq = 0; for (let i = 0; i < n; i++) { const v = (L[i] + R[i]) / 65536; mu += v; sq += v * v; }
     mu /= n || 1; const sd = Math.sqrt(Math.max(1e-10, sq / (n || 1) - mu * mu));
-    const g = 1 / (sd + 1e-8); for (let i = 0; i < n; i++) { L[i] = (L[i] - mu) * g; R[i] = (R[i] - mu) * g; }
+    const g = 1 / (sd + 1e-8);
 
     let s = await session(x => say(0.3 * x, 'model'));
     say(0.3, 'start'); post({ t: 'ep', ep: sessEp });
@@ -179,7 +181,7 @@
     for (let k = 0, off = 0; off < n; k++, off += STRIDE) {
       const len = Math.min(SEG, n - off), delta = SEG - len, start = off - Math.floor(delta / 2);
       cL.fill(0); cR.fill(0);
-      for (let i = 0; i < SEG; i++) { const p = start + i; if (p >= 0 && p < n) { cL[i] = L[p]; cR[i] = R[p]; } }
+      for (let i = 0; i < SEG; i++) { const p = start + i; if (p >= 0 && p < n) { cL[i] = (L[p] / 32768 - mu) * g; cR[i] = (R[p] / 32768 - mu) * g; } }
       let y;
       try { y = await step(s, cL, cR); }
       catch (e) { if (sessEp === 'webgpu') { s = await session(() => { }, true); post({ t: 'ep', ep: sessEp }); y = await step(s, cL, cR); } else throw e; }
@@ -192,7 +194,7 @@
          gets lost: all the channels together are exactly the original recording */
       const last = off + STRIDE >= n, fin = last ? n : off + STRIDE, m = fin - j, out = OUT_CH.map(() => new Int16Array(m * 2)), cut = v => v > 32767 ? 32767 : v < -32768 ? -32768 : Math.round(v);
       for (let i = 0; i < m; i++) {
-        const p = j + i, r = p - off, w = 32767 * sd / (wsum[r] || 1); let rl = (L[p] * sd + mu) * 32767, rr = (R[p] * sd + mu) * 32767;
+        const p = j + i, r = p - off, w = 32768 * sd / (wsum[r] || 1); let rl = L[p], rr = R[p];
         for (let c = 0; c < PURE.length; c++) { const l = cut(acc[c][0][r] * w), q = cut(acc[c][1][r] * w); out[c][2 * i] = l; out[c][2 * i + 1] = q; rl -= l; rr -= q; }
         out[PURE.length][2 * i] = cut(rl); out[PURE.length][2 * i + 1] = cut(rr);
       }
