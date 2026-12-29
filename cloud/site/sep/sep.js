@@ -1,0 +1,232 @@
+/* Music in Style: separating the original song into vocals, drums, bass and the rest, inside the browser.
+   Runs as a Web Worker. The model is HT-Demucs v4 (4 stems) in ONNX, with its weights stored as 16-bit numbers
+   and widened back to 32-bit when the session starts, so the result is the same as the full model.
+   The spectrogram code around the model follows demucs-js by Kevin Gibbons (MIT), with the inverse STFT length
+   fixed (the original read past the end of each row). Model runtime: onnxruntime-web 1.23.0 (MIT). See LICENSE.txt.
+
+   Message in:  {t:'run', L:Float32Array, R:Float32Array, out:32000}   (44.1 kHz stereo, transferred)
+   Messages out: {t:'p', x:0..1, phase}   {t:'ep', ep}   {t:'done', pcm:Int16Array, ch:[...], ep}   {t:'err', msg, code}
+   pcm is interleaved, one mono channel per instrument, at the `out` rate. */
+'use strict';
+(function () {
+  const SR = 44100, SEG = Math.floor(7.8 * SR), NFFT = 4096, HL = 1024, FR = 2048, PAD = 1536;
+  const OVERLAP = 0.25, STRIDE = Math.floor((1 - OVERLAP) * SEG);
+  /* model output order, and the app's names for them (the app calls "the rest" strings) */
+  const SRC = ['drums', 'bass', 'other', 'vocals'];
+  const OUT_CH = ['vocals', 'bass', 'drums', 'strings'], OUT_FROM = [3, 1, 0, 2];
+  const MODEL = { parts: ['m1.bin', 'm2.bin', 'm3.bin'], bytes: 90558967, key: 'htdemucs-h-1' };
+
+  /* ---------- FFT (radix 2, tables made once) ---------- */
+  const N = NFFT, LOG = 12, REV = new Uint16Array(N), COS = new Float64Array(N / 2), SIN = new Float64Array(N / 2);
+  for (let i = 0; i < N; i++) { let r = 0; for (let b = 0; b < LOG; b++) r |= ((i >> b) & 1) << (LOG - 1 - b); REV[i] = r; }
+  for (let i = 0; i < N / 2; i++) { COS[i] = Math.cos(2 * Math.PI * i / N); SIN[i] = -Math.sin(2 * Math.PI * i / N); }
+  /* in place; sign -1 forward, +1 inverse (no 1/N scaling) */
+  function fft(re, im, inv) {
+    for (let i = 0; i < N; i++) { const j = REV[i]; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    for (let size = 2; size <= N; size <<= 1) {
+      const half = size >> 1, step = N / size;
+      for (let i = 0; i < N; i += size) {
+        for (let j = 0, k = 0; j < half; j++, k += step) {
+          const c = COS[k], s = inv ? -SIN[k] : SIN[k], a = i + j, b = a + half;
+          const xr = re[b] * c - im[b] * s, xi = re[b] * s + im[b] * c;
+          re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
+        }
+      }
+    }
+  }
+  const WIN = new Float64Array(N); for (let i = 0; i < N; i++) WIN[i] = 0.5 * (1 - Math.cos(2 * Math.PI * i / N));
+
+  /* torch-style reflect padding of one row */
+  function reflect(x, l, r) {
+    const n = x.length, o = new Float32Array(n + l + r);
+    o.set(x, l);
+    for (let i = 0; i < l; i++) o[i] = x[l - i];
+    for (let i = 0; i < r; i++) o[l + n + i] = x[n - 2 - i];
+    return o;
+  }
+
+  /* demucs `spec`: per channel, pad, STFT (hann 4096, hop 1024, normalized, centred), drop the top bin, keep frames 2..2+le.
+     Returns the magnitude-spectrogram input of the model: [1, 2*C, FR, le] with real/imag per channel. */
+  function spec(rows, L) {
+    const le = Math.ceil(L / HL), C = rows.length, out = new Float32Array(C * 2 * FR * le);
+    const re = new Float64Array(N), im = new Float64Array(N), norm = 1 / Math.sqrt(N);
+    for (let c = 0; c < C; c++) {
+      const x = reflect(reflect(rows[c], PAD, PAD + le * HL - L), N / 2, N / 2);
+      const oR = c * 2 * FR * le, oI = (c * 2 + 1) * FR * le;
+      for (let t = 0; t < le; t++) {
+        const st = (t + 2) * HL;
+        for (let i = 0; i < N; i++) { re[i] = x[st + i] * WIN[i] * norm; im[i] = 0; }
+        fft(re, im, false);
+        for (let f = 0; f < FR; f++) { out[oR + f * le + t] = re[f]; out[oI + f * le + t] = im[f]; }
+      }
+    }
+    return { data: out, le };
+  }
+
+  /* demucs `ispec` for two rows at once (same source, left and right channel), added into dst0/dst1.
+     X is the model's frequency output [1,S,4,FR,le], read in place. */
+  function ispecPair(X, s, le, L, dst0, dst1) {
+    const T2 = le + 4, outLen = le * HL + 2 * PAD, y0 = new Float64Array(outLen), y1 = new Float64Array(outLen), ws = new Float64Array(outLen);
+    const re = new Float64Array(N), im = new Float64Array(N), sc = Math.sqrt(N) / N;
+    const plane = FR * le, base = s * 4 * plane;
+    const r0 = base, i0 = base + plane, r1 = base + 2 * plane, i1 = base + 3 * plane;
+    for (let f = 0; f < T2; f++) {
+      const st = f * HL - N / 2;
+      for (let i = 0; i < N; i++) { const j = st + i; if (j >= 0 && j < outLen) ws[j] += WIN[i] * WIN[i]; }
+      const t = f - 2; if (t < 0 || t >= le) continue; /* padded frames are silent */
+      /* Z = X0 + i*X1, both Hermitian; bin FR (Nyquist) is the padded zero */
+      for (let k = 0; k < FR; k++) {
+        const a = X[r0 + k * le + t], b = X[i0 + k * le + t], c = X[r1 + k * le + t], d = X[i1 + k * le + t];
+        re[k] = a - d; im[k] = b + c;
+        if (k > 0) { re[N - k] = a + d; im[N - k] = c - b; }
+      }
+      re[FR] = 0; im[FR] = 0;
+      fft(re, im, true);
+      for (let i = 0; i < N; i++) { const j = st + i; if (j >= 0 && j < outLen) { const w = WIN[i] * sc; y0[j] += re[i] * w; y1[j] += im[i] * w; } }
+    }
+    for (let n = 0; n < L; n++) { const j = n + PAD, w = ws[j] > 1e-8 ? ws[j] : 1; dst0[n] += y0[j] / w; dst1[n] += y1[j] / w; }
+  }
+
+  /* ---------- model download and session ---------- */
+  const base = (typeof self !== 'undefined' && self.location) ? new URL('./', self.location.href).href : './';
+  function idb(mode, fn) {
+    return new Promise((ok, no) => {
+      let r; try { r = indexedDB.open('mis-sep', 1); } catch (e) { return no(e); }
+      r.onupgradeneeded = () => r.result.createObjectStore('f');
+      r.onerror = () => no(r.error);
+      r.onsuccess = () => {
+        const d = r.result; let q;
+        try { const t = d.transaction('f', mode); q = fn(t.objectStore('f')); t.oncomplete = () => { d.close(); ok(q && q.result); }; t.onerror = t.onabort = () => { d.close(); no(t.error); }; }
+        catch (e) { d.close(); no(e); }
+      };
+    });
+  }
+  async function modelBytes(say) {
+    try { const hit = await idb('readonly', s => s.get(MODEL.key)); if (hit && hit.byteLength === MODEL.bytes) return new Uint8Array(hit); } catch (e) { }
+    const buf = new Uint8Array(MODEL.bytes); let got = 0;
+    for (const p of MODEL.parts) {
+      let r; try { r = await fetch(base + p); } catch (e) { }
+      if (!r || !r.ok) throw Object.assign(new Error('download'), { code: 'download' });
+      const rd = r.body && r.body.getReader ? r.body.getReader() : null;
+      if (rd) { for (; ;) { const { done, value } = await rd.read(); if (done) break; if (got + value.length > MODEL.bytes) throw Object.assign(new Error('size'), { code: 'download' }); buf.set(value, got); got += value.length; say(got / MODEL.bytes); } }
+      else { const a = new Uint8Array(await r.arrayBuffer()); buf.set(a, got); got += a.length; say(got / MODEL.bytes); }
+    }
+    if (got !== MODEL.bytes) throw Object.assign(new Error('size'), { code: 'download' });
+    try { await idb('readwrite', s => s.put(buf.buffer, MODEL.key)); } catch (e) { }
+    return buf;
+  }
+  /* onnxruntime-web: the scripts come from the jsDelivr npm CDN (allowed for the page's scripts), the .wasm binary
+     from this site, because the page may fetch only its own files. */
+  let ORT_CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.0/dist/';
+  let ortLib = null, sess = null, sessEp = '';
+  async function session(say, avoidGpu) {
+    if (sess && !(avoidGpu && sessEp === 'webgpu')) return sess;
+    if (!ortLib) {
+      try { importScripts(ORT_CDN + 'ort.min.js'); } catch (e) { throw Object.assign(new Error('runtime'), { code: 'runtime' }); }
+      ortLib = self.ort;
+      if (!ortLib) throw Object.assign(new Error('runtime'), { code: 'runtime' });
+      ortLib.env.wasm.wasmPaths = { mjs: ORT_CDN + 'ort-wasm-simd-threaded.jsep.mjs' };
+      try { importScripts(base + 'gz.js'); ortLib.env.wasm.wasmBinary = await self.MSwasm(base + 'ort.bin'); } catch (e) { ortLib = null; throw Object.assign(new Error('runtime'), { code: 'runtime' }); }
+      ortLib.env.wasm.numThreads = 1; ortLib.env.wasm.proxy = false;
+      try { ortLib.env.logLevel = 'error'; } catch (e) { }
+    }
+    const bytes = await modelBytes(say);
+    const eps = (!avoidGpu && self.navigator && navigator.gpu) ? ['webgpu', 'wasm'] : ['wasm'];
+    let last;
+    for (const ep of eps) {
+      try {
+        if (sess) { try { await sess.release(); } catch (e) { } sess = null; }
+        sess = await ortLib.InferenceSession.create(bytes, { executionProviders: [ep], graphOptimizationLevel: 'all' });
+        sessEp = ep; return sess;
+      } catch (e) { last = e; sess = null; }
+    }
+    throw Object.assign(new Error('session: ' + (last && last.message)), { code: 'session' });
+  }
+
+  /* one model step on a chunk of SEG samples: returns 4 sources x 2 channels, each SEG long */
+  async function step(s, mixL, mixR) {
+    const ort = ortLib, z = spec([mixL, mixR], SEG), le = z.le;
+    const wave = new Float32Array(2 * SEG); wave.set(mixL, 0); wave.set(mixR, SEG);
+    const feeds = {}; feeds[s.inputNames[0]] = new ort.Tensor('float32', wave, [1, 2, SEG]); feeds[s.inputNames[1]] = new ort.Tensor('float32', z.data, [1, 4, FR, le]);
+    const res = await s.run(feeds), X = res[s.outputNames[0]], Xt = res[s.outputNames[1]];
+    const xd = X.data, td = Xt.data, out = [];
+    if (X.dims[1] !== 4 || X.dims[2] !== 4 || X.dims[4] !== le || Xt.dims[3] !== SEG) throw Object.assign(new Error('shape'), { code: 'model' });
+    for (let k = 0; k < 4; k++) {
+      const a = td.slice((k * 2) * SEG, (k * 2 + 1) * SEG), b = td.slice((k * 2 + 1) * SEG, (k * 2 + 2) * SEG);
+      ispecPair(xd, k, le, SEG, a, b); out.push([a, b]);
+    }
+    try { X.dispose && X.dispose(); Xt.dispose && Xt.dispose(); } catch (e) { }
+    return out;
+  }
+
+  async function separate(L, R, outRate, say) {
+    const n = L.length;
+    /* normalise like demucs (whole-song mean and spread of the mono mix) */
+    let mu = 0, sq = 0; for (let i = 0; i < n; i++) { const v = (L[i] + R[i]) / 2; mu += v; sq += v * v; }
+    mu /= n || 1; const sd = Math.sqrt(Math.max(1e-10, sq / (n || 1) - mu * mu));
+    const g = 1 / (sd + 1e-8); for (let i = 0; i < n; i++) { L[i] = (L[i] - mu) * g; R[i] = (R[i] - mu) * g; }
+
+    let s = await session(x => say(0.3 * x, 'model'));
+    say(0.3, 'start'); post({ t: 'ep', ep: sessEp });
+
+    const W = new Float32Array(SEG); for (let i = 0; i < SEG; i++) W[i] = i <= SEG / 2 ? i + 1 : SEG - i;
+    let mx = 0; for (let i = 0; i < SEG; i++) mx = Math.max(mx, W[i]); for (let i = 0; i < SEG; i++) W[i] /= mx;
+    const acc = OUT_CH.map(() => new Float32Array(SEG)), wsum = new Float32Array(SEG);
+    const stepR = SR / outRate, outLen = Math.floor(n / stepR), C = OUT_CH.length, pcm = new Int16Array(outLen * C);
+    const total = Math.ceil(n / STRIDE), cL = new Float32Array(SEG), cR = new Float32Array(SEG);
+    let j = 0;
+    for (let k = 0, off = 0; off < n; k++, off += STRIDE) {
+      const len = Math.min(SEG, n - off), delta = SEG - len, start = off - Math.floor(delta / 2);
+      cL.fill(0); cR.fill(0);
+      for (let i = 0; i < SEG; i++) { const p = start + i; if (p >= 0 && p < n) { cL[i] = L[p]; cR[i] = R[p]; } }
+      let y;
+      try { y = await step(s, cL, cR); }
+      catch (e) { if (sessEp === 'webgpu') { s = await session(() => { }, true); post({ t: 'ep', ep: sessEp }); y = await step(s, cL, cR); } else throw e; }
+      /* a GPU that returns NaN: start the chunk again on the CPU */
+      if (sessEp === 'webgpu' && !Number.isFinite(y[0][0][len >> 1] + y[3][1][len >> 2])) { s = await session(() => { }, true); post({ t: 'ep', ep: sessEp }); y = await step(s, cL, cR); }
+      const tr = Math.floor(delta / 2);
+      for (let c = 0; c < C; c++) {
+        const [a, b] = y[OUT_FROM[c]], A = acc[c];
+        for (let t = 0; t < len; t++) A[t] += W[t] * (a[tr + t] + b[tr + t]) * 0.5;
+      }
+      for (let t = 0; t < len; t++) wsum[t] += W[t];
+      /* everything before the next chunk is final: write it out, resampled to the app's rate */
+      const last = off + STRIDE >= n, fin = last ? n : off + STRIDE;
+      for (; j < outLen; j++) {
+        const p = j * stepR, i = Math.floor(p);
+        if (!last && i + 1 >= fin) break; if (i >= n) break;
+        const r = i - off, fr = p - i, r1 = Math.min(r + 1, len - 1);
+        for (let c = 0; c < C; c++) {
+          const A = acc[c], v0 = A[r] / (wsum[r] || 1), v1 = A[r1] / (wsum[r1] || 1);
+          const v = (v0 + (v1 - v0) * fr) * sd;
+          pcm[j * C + c] = Math.max(-32768, Math.min(32767, Math.round(v * 32767)));
+        }
+      }
+      if (!last) { for (const A of acc) { A.copyWithin(0, STRIDE); A.fill(0, SEG - STRIDE); } wsum.copyWithin(0, STRIDE); wsum.fill(0, SEG - STRIDE); }
+      say(0.3 + 0.7 * (k + 1) / total, 'run');
+    }
+    return { pcm, ch: OUT_CH, ep: sessEp };
+  }
+
+  function post(m, tr) { try { self.postMessage(m, tr || []); } catch (e) { } }
+
+  if (typeof importScripts === 'function') {
+    let busy = false;
+    self.onmessage = async ev => {
+      const m = ev.data || {};
+      if (m.t !== 'run' || busy) return;
+      if (typeof m.ort === 'string' && /^https?:\/\/localhost(:\d+)?\//.test(m.ort)) ORT_CDN = m.ort; /* local tests only */
+      busy = true;
+      try {
+        let lastP = -1;
+        const say = (x, phase) => { const q = Math.round(x * 1000); if (q !== lastP) { lastP = q; post({ t: 'p', x, phase }); } };
+        const r = await separate(m.L, m.R || m.L, m.out || 32000, say);
+        post({ t: 'done', pcm: r.pcm, ch: r.ch, ep: r.ep }, [r.pcm.buffer]);
+      } catch (e) {
+        post({ t: 'err', code: (e && e.code) || 'error', msg: String(e && e.message || e) });
+      } finally { busy = false; }
+    };
+  } else if (typeof module !== 'undefined') {
+    module.exports = { spec, ispecPair, fft, separate, _setOrt: (o, sessFn) => { ortLib = o; }, _setSession: (s, ep) => { sess = s; sessEp = ep; }, SEG, SRC, OUT_CH };
+  }
+})();

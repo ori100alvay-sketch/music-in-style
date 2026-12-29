@@ -1,0 +1,126 @@
+/* Music in Style · design system 2 (29.12.2026)
+   Loaded last. Looks only: colours, type, spacing, shapes, motion. No logic. */
+:root{
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Hebrew","Rubik","Segoe UI",system-ui,sans-serif;
+  --p3:#232d2e;--line2:rgba(255,255,255,.14);--mute:rgba(220,232,230,.42);
+  --fill:rgba(255,255,255,.06);--fill2:rgba(255,255,255,.1);--glass:rgba(7,11,12,.74);
+  --r-s:10px;--r-m:12px;--r-l:18px;--r-xl:24px;
+  --ease:cubic-bezier(.2,.8,.2,1);
+  --sh1:0 1px 0 rgba(255,255,255,.04) inset,0 8px 24px rgba(0,0,0,.28);
+}
+html{-webkit-text-size-adjust:100%;background:var(--bg)}
+body{font-family:var(--font);font-size:16px;line-height:1.5;letter-spacing:-.005em;color:var(--ink);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
+:lang(he) body,[dir=rtl] body{letter-spacing:0}
+button,input,select,textarea{font-family:inherit}
+::selection{background:var(--acs)}
+
+/* type scale */
+h1{font-size:clamp(30px,6.2vw,48px);font-weight:700;line-height:1.08;letter-spacing:-.022em}
+h2{font-size:clamp(22px,3vw,28px);font-weight:700;line-height:1.18;letter-spacing:-.015em}
+h3{font-size:clamp(17px,2vw,19px);font-weight:600;line-height:1.3}
+:lang(he) h1,:lang(he) h2{letter-spacing:-.01em}
+.small{font-size:14px;color:var(--soft);line-height:1.45}
+b,strong{font-weight:600}
+
+/* header: frosted glass, hairline */
+html header#head{background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:.5px solid var(--line2);box-shadow:none}
+html .wm{font-weight:650;letter-spacing:-.01em}
+html #mo>summary.btn{min-height:36px;padding:0 14px;border-radius:999px;font-size:15px}
+html #mo>div{background:rgba(22,30,31,.96);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border:.5px solid var(--line2);border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.5);padding:6px}
+html #mo>div a{display:block;padding:12px 14px;border-radius:10px;font-size:16px;color:var(--ink)}
+html #mo>div a:hover{background:var(--fill)}
+
+/* buttons: tinted fills, no borders, no glow */
+html .btn{min-height:44px;padding:0 16px;border-radius:var(--r-m);border:0;background:var(--bt,var(--fill));color:var(--ink);font-size:15px;font-weight:500;box-shadow:0 0 0 .5px var(--line) inset;text-shadow:none;transition:background .18s var(--ease),transform .12s var(--ease),color .18s}
+html .btn:hover{background:var(--p2)}
+html .btn:active{transform:scale(.97)}
+html .btn[aria-pressed=true],html .btn.on{background:var(--acs);color:var(--ac2);box-shadow:inset 0 0 0 1px var(--ac)}
+html .btn.gold,html .gold.btn{background:var(--mt,var(--ac));color:#0a1112;font-weight:600;box-shadow:none}
+html .btn.gold:hover{background:var(--ac2)}
+html .btn:disabled{opacity:.4}
+html .lk{color:var(--ac2)}
+:focus-visible{outline:2px solid var(--ac2);outline-offset:2px;border-radius:8px}
+
+/* segmented controls, iOS style */
+html .seg3,html #md{background:var(--fill);border:0;border-radius:10px;padding:2px;gap:2px;box-shadow:none}
+html .seg3>button,html .seg3>.btn,html #md>button{min-height:36px;border:0;border-radius:8px;background:transparent;color:var(--soft);font-size:14px;font-weight:500;box-shadow:none;transition:background .2s var(--ease),color .2s}
+html .seg3>button[aria-pressed=true],html .seg3>button[aria-selected=true],html .seg3>button.on,html #md>button[aria-pressed=true],html #md>button[aria-selected=true],html #md>button.on{background:var(--p3);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.4),0 0 0 .5px rgba(255,255,255,.06)}
+
+/* cards */
+html .box{background:var(--p1);border:0;box-shadow:0 0 0 .5px var(--line) inset;border-radius:var(--r-l);padding:clamp(18px,3.6vw,26px)}
+@media(max-width:600px){html .box{border-radius:16px}}
+
+/* fields */
+html input[type=search],html input[type=text],html input:not([type]),html select,html textarea{background:var(--fill);border:0;box-shadow:0 0 0 .5px var(--line) inset;border-radius:var(--r-m);color:var(--ink)}
+html input::placeholder,html textarea::placeholder{color:var(--mute)}
+html input:focus,html select:focus,html textarea:focus{box-shadow:0 0 0 2px var(--ac) inset;outline:0}
+html #q{min-height:50px;font-size:17px;border-radius:14px;padding-inline:18px}
+
+/* chips: one calm row that scrolls sideways */
+html .chips{gap:8px}
+html .chips>.btn,html .chips>button,html .chips>a.ctl{min-height:36px;padding:0 14px;border-radius:999px;font-size:14px}
+@media(max-width:760px){
+  html #fl.chips,html #ar.chips,html #lfx{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:2px;margin-inline:calc(-1*max(16px,4vw));padding-inline:max(16px,4vw)}
+  html #fl.chips::-webkit-scrollbar,html #ar.chips::-webkit-scrollbar,html #lfx::-webkit-scrollbar{display:none}
+  html #fl.chips>*,html #ar.chips>*,html #lfx>*{flex:none}
+}
+
+/* song list rows */
+html a.sg{border-radius:14px;transition:background .18s var(--ease)}
+html a.sg:hover{background:var(--fill)}
+html .sg>.cv,html .dcol .cv{box-shadow:none!important}
+html .sg:hover>.cv{box-shadow:none!important}
+html .dcol{background:var(--p1)!important;box-shadow:0 0 0 .5px var(--line) inset!important;border:0!important;border-radius:var(--r-l)}
+
+/* home: on phones the hero is title, line and one play button */
+@media(max-width:600px){
+  html #home .hero .desk,html #home .hero .mvr,html #home .hero .bar>.btn,html #home .hero .bar>span{display:none}
+  html #home .hero .bar{justify-content:flex-start}
+}
+html .pl{box-shadow:0 8px 24px rgba(0,0,0,.35)!important}
+
+/* bottom tab bar on phones: frosted, thin, gold for the current tab */
+@media(max-width:760px){
+  html #nav{background:rgba(9,14,15,.84)!important;-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--line2)!important;padding:6px 4px calc(6px + env(safe-area-inset-bottom))!important}
+  html #nav a{font-size:11px!important;font-weight:500;color:var(--mute);gap:2px!important;border-radius:10px}
+  html #nav a svg{width:24px;height:24px;opacity:1!important}
+  html #nav a[aria-current]{color:var(--ac2)!important}
+}
+
+/* song screen */
+html .sh h2#sT{font-weight:700;letter-spacing:-.015em}
+html #sM .mc{background:var(--fill);border:0;border-radius:999px;color:var(--soft)}
+html #sM .mc b{color:var(--ink)}
+html .tr{background:rgba(14,20,21,.86)!important;-webkit-backdrop-filter:saturate(180%) blur(22px);backdrop-filter:saturate(180%) blur(22px);box-shadow:0 0 0 .5px var(--line2) inset,0 18px 50px rgba(0,0,0,.45)!important;border:0!important}
+html .tr .pl{color:#0a1112}
+html .num{border:0!important;background:var(--fill);border-radius:999px}
+html .num output{font-variant-numeric:tabular-nums}
+html #tmr{font-variant-numeric:tabular-nums;color:var(--soft)}
+html .secs button{border-radius:999px}
+
+/* toasts and dialogs */
+html #toast{background:rgba(25,33,34,.95);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);color:var(--ink);border:0;border-radius:14px;box-shadow:0 0 0 .5px var(--line2) inset,0 16px 40px rgba(0,0,0,.45);font-size:15px}
+html dialog{background:var(--p2);color:var(--ink);border:0;border-radius:20px;box-shadow:0 0 0 .5px var(--line2) inset,0 30px 80px rgba(0,0,0,.6)}
+html dialog::backdrop{background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+
+/* motion: screens fade in softly */
+@keyframes msIn{from{opacity:0}to{opacity:1}}
+html main>section:not([hidden]){animation:msIn .24s var(--ease) both}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* outliers found in the style audit */
+#lkU{font-weight:500}
+#mDr{font-size:14px;min-height:36px}
+
+/* silver theme: metal M logo, brushed dark buttons, pale teal for what is active */
+:root{--bt:linear-gradient(135deg,#182021,#101516);--mt:linear-gradient(145deg,#c3dad7,#648b8d)}
+body.stage.sun{--bt:var(--p1);--mt:var(--ac)}
+.btn{background:var(--bt)}
+.btn:hover{background:var(--p2);border-color:#6b9696}
+.btn[aria-pressed=true]{background:var(--acs)}
+.gold,.btn.gold,.pl{background:var(--mt)}
+.gold,.btn.gold{border-color:var(--ac);color:#0a1112}
+.gold:hover,.btn.gold:hover{background:var(--ac2)}
+#head .logo svg{width:34px;height:34px;flex:none}
+#head .wm{font-weight:400;font-size:15px;letter-spacing:.12em;text-transform:uppercase}
+#head .wm i{font-style:normal;color:#8d9a99}

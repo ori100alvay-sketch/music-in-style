@@ -1,0 +1,41 @@
+/* Music in Style: the studio (studio.js). A time line with every instrument, its sound and its notes */
+#stD{width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);border:0;border-radius:0;background:var(--bg);color:var(--ink);overflow:hidden}
+#stD[open]{display:grid;gap:0;grid-template-rows:auto auto minmax(0,1fr) auto}
+#stD .stH{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
+#stD .stH h2{margin:0;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#stD .stH p{margin:0;font-size:13px;color:var(--soft);direction:ltr;text-align:right}
+#stD .stH>div{flex:1;min-width:0}
+#stD .stB{margin:0;display:flex;gap:8px;padding:8px 14px;overflow-x:auto;align-items:center;border-bottom:1px solid var(--line);scrollbar-width:none}
+#stD .stB .btn{flex:none;min-width:44px;padding:8px 14px}
+#stD .stB output{direction:ltr;font-variant-numeric:tabular-nums;font-size:15px;min-width:92px;text-align:center;flex:none}
+#stD .stM{position:relative;display:grid;grid-template-columns:104px minmax(0,1fr);direction:ltr;overflow-y:auto;overscroll-behavior:contain}
+#stD .stN{border-right:1px solid var(--line);background:var(--p1)}
+#stD .stN>*{border-bottom:1px solid var(--line);overflow:hidden;box-sizing:border-box}
+#stD .stN .r{font-size:12px;color:var(--soft);padding:4px 8px}
+#stD .stN .c{font-size:20px;color:var(--ch);padding:7px 8px;white-space:nowrap}
+#stD .stT{padding:6px 6px 0 9px;border-inline-start:3px solid var(--k);display:grid;align-content:start;gap:5px}
+#stD .stT .nm{all:unset;cursor:pointer;font-size:14px;font-weight:600;min-height:22px;direction:rtl;text-align:right;overflow:hidden;white-space:nowrap}
+#stD .stT .nw{font-size:12px;color:var(--k);height:16px;white-space:nowrap;overflow:hidden;direction:ltr}
+#stD .stT .ms{display:flex;gap:5px}
+#stD .stT .ms button{flex:1;min-height:32px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--soft);font:600 12px/1 inherit;font-family:inherit;padding:0;cursor:pointer}
+#stD .stT .ms button[aria-pressed=true]{background:var(--ac);border-color:var(--ac);color:#0a1112}
+#stD .stT.off .nm{opacity:.45}
+#stD .stS{overflow-x:auto;overflow-y:hidden;position:relative;touch-action:pan-x pan-y}
+#stD .stS canvas{position:sticky;left:0;display:block;cursor:pointer}
+#stD .stF{padding:8px 14px;font-size:13px;color:var(--soft);border-top:1px solid var(--line);line-height:1.45}
+#stD .stW{position:absolute;inset:0;z-index:3;display:grid;place-content:center;gap:14px;text-align:center;background:var(--bg);direction:rtl;padding:24px}
+#stD .stW[hidden]{display:none}
+#stD .stW progress{width:min(320px,76vw);height:8px;accent-color:var(--ac);justify-self:center}
+#stD .stW h3{margin:0;font-size:21px}#stD .stW p{margin:0;color:var(--soft);max-width:36ch}
+#stD :focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
+#lbB .lbR{display:grid;gap:0;margin:0;padding:0;list-style:none}
+#lbB .lbR li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+#lbB .lbR small{color:var(--soft);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#lbB .lbR b,#lbB .lbR span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+@media(min-width:900px){#stD .stM{grid-template-columns:150px minmax(0,1fr)}}
+
+#stGo2[hidden]{display:none!important}
+/* the player card: studio and sync share one line */
+#song:not([data-mode=c]) #trr>#stGo2.btn{grid-row:3;grid-column:1/3;justify-self:stretch}
+#song:not([data-mode=c]) #trr>#bSy.btn{grid-row:3;grid-column:4/6;justify-self:stretch}
+#song[data-mode=p] #trr>#stGo2.btn{grid-column:1/-1;justify-self:center}
