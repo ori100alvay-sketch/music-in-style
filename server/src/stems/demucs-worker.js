@@ -14,7 +14,9 @@ import { canonicalStem } from './names.js';
 //                       header X-Worker-Token, answers with a ZIP of vocals/drums/bass/other WAV files.
 // The call is synchronous and can take minutes, and a free Render worker sleeps when idle,
 // so this server runs it in the background, wakes the worker first, and keeps the stems on its own disk.
-const WORKER_EXTS = new Set(['mp3', 'wav', 'flac', 'm4a', 'ogg', 'opus', 'aac']);
+const WORKER_EXTS = new Set(['mp3', 'wav', 'flac', 'm4a', 'ogg', 'oga', 'opus', 'aac', 'mp4', 'm4v', 'mov', 'webm', 'caf', 'aif', 'aiff', 'amr', '3gp', 'wma']);
+// The worker answers WAV (older versions) or AAC in .m4a (this version: about a tenth of the size).
+const STEM_MIME = { wav: 'audio/wav', m4a: 'audio/mp4', mp3: 'audio/mpeg' };
 const MAX_ARCHIVE_BYTES = 1500 * 1048576;
 
 export function workerProvider({ fetch, config, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
@@ -107,9 +109,9 @@ export function workerProvider({ fetch, config, now = Date.now, sleep = (ms) => 
       });
       await pipeline(Readable.fromWeb(res.body), limit, fs.createWriteStream(zip, { mode: 0o600 }));
       task.phase = 'unpacking';
-      const files = await extractZip(zip, task.dir, { accept: (n) => /\.wav$/i.test(n) });
+      const files = await extractZip(zip, task.dir, { accept: (n) => /\.(wav|m4a|mp3)$/i.test(n) });
       await fsp.rm(zip, { force: true });
-      const stems = files.filter((f) => f.bytes > 44).map((f) => ({ name: canonicalStem(f.name), file: f.file, mime: 'audio/wav' }));
+      const stems = files.filter((f) => f.bytes > 44).map((f) => ({ name: canonicalStem(f.name), file: f.file, mime: STEM_MIME[f.name.split('.').pop().toLowerCase()] || 'audio/wav' }));
       if (!stems.length) throw new Error('The worker answered without any stems.');
       Object.assign(task, { status: 'succeeded', stems, phase: null });
     } catch (err) {
@@ -122,6 +124,7 @@ export function workerProvider({ fetch, config, now = Date.now, sleep = (ms) => 
   // A quick look at the worker for the website, cached so page loads don't hammer it.
   // It does not wait for a sleeping worker: "asleep" just means the first song will take longer.
   let statusCache = null;
+  let lastStems = null;
   async function status() {
     const p = problem();
     if (p) return { configured: false, problem: p };
@@ -132,7 +135,8 @@ export function workerProvider({ fetch, config, now = Date.now, sleep = (ms) => 
       const h = r.ok ? await r.json().catch(() => ({})) : {};
       if (!r.ok) value = { configured: true, reachable: false, state: 'asleep' };
       else if (h.ok !== true) value = { configured: true, reachable: true, state: 'not_installed' };
-      else value = { configured: true, reachable: true, state: h.readyForSeparation === true ? 'ready' : 'awake', model: typeof h.model === 'string' ? h.model.slice(0, 40) : undefined };
+      else value = { configured: true, reachable: true, state: h.readyForSeparation === true ? 'ready' : 'awake', model: typeof h.model === 'string' ? h.model.slice(0, 40) : undefined, stems: Array.isArray(h.stems) ? h.stems.map(canonicalStem).slice(0, 8) : undefined };
+      if (value.stems) lastStems = value.stems;
     } catch {
       value = { configured: true, reachable: false, state: 'asleep' };
     }
@@ -145,11 +149,12 @@ export function workerProvider({ fetch, config, now = Date.now, sleep = (ms) => 
   return {
     name: 'demucs-worker',
     status,
-    stemCount: 4,
+    get stemCount() { return lastStems ? lastStems.length : 4; },
+    get stemNames() { return lastStems || ['vocals', 'drums', 'bass', 'other']; },
     problem,
     async start({ upload }) {
       sweep();
-      if (!WORKER_EXTS.has(upload.ext)) throw new Error(`The Demucs worker does not take .${upload.ext} files. Use mp3, wav, flac, m4a, ogg or aac.`);
+      if (!WORKER_EXTS.has(upload.ext)) throw new Error(`The Demucs worker does not take .${upload.ext} files. Use an audio or video file of the song.`);
       if (queue.length >= config.workerQueueMax) {
         throw new HttpError(503, 'The separation engine is busy with other songs. Try again in a few minutes.', { code: 'busy' });
       }

@@ -1,29 +1,29 @@
-# Music in Style — local Demucs worker
+# Music in Style — Demucs worker (6 stems)
 
-This optional worker runs the open-source Demucs model locally. It does not call Replicate or any paid inference API.
+Runs the open-source Demucs model `htdemucs_6s` on the CPU and returns six AAC files:
+vocals, drums, bass, guitar, piano and other. No paid API is called.
 
-## Deploy separately
-Create a **Docker Web Service** in Render from this repository and set the Dockerfile path to `demucs-worker/Dockerfile`. Do not switch the existing Node service to this worker's Dockerfile.
+## Resources (measured)
+- Memory: about 2.7 GB at peak, so it needs the Render `2c-4g` instance (2 CPU, 4 GB). It does not fit in 2 GB.
+- Time on 2 CPUs: a 4-minute song takes about 4.5 minutes (separation plus AAC encoding).
+- The song is separated in 30-second blocks with 4 seconds of context on each side, so memory does not grow with song length.
+- Model weights are downloaded while the Docker image is built, and a 12-second test separation runs at startup.
+  `/health` says `readyForSeparation: true` only after that test passed.
 
-For a secure connection, create one long random secret and set the exact same value as `DEMUCS_WORKER_TOKEN` on **both** the worker service and the main Node service. The main service sends it in `X-Worker-Token`; the worker rejects missing or incorrect tokens. Do not expose the token in frontend code or commit it to GitHub. The main service probes this worker directly; it only reports separation as available when the worker health endpoint confirms a real-audio smoke test with four stems.
-
-Demucs downloads model weights on first use and needs substantial RAM/CPU; the free Render instance may not have enough memory or disk and can time out. Use a plan with adequate resources only if you choose to. The first successful authenticated audio-file separation produces four non-empty stems and automatically marks the worker ready for the current process. Readiness resets after a worker restart.
+## Deploy on Render
+Docker web service from this repository, Dockerfile path `demucs-worker/Dockerfile`, health check `/health`.
+Set the same long random `DEMUCS_WORKER_TOKEN` on this worker and on the API service (`server/`),
+and `DEMUCS_WORKER_URL` on the API service to this worker's https address. Never commit the token.
 
 ## API
-- `GET /health` — process health only; does not claim the model is loaded.
-- `GET /capabilities` — reports whether the Demucs executable is installed.
-- `POST /separate` — multipart form upload field `audio`; returns a ZIP containing vocals, drums, bass and other stems.
+- `GET /health` — no token. Model, stems, readiness, whether a song is being separated, and its progress.
+- `POST /separate` — multipart field `audio` (any audio or video file ffmpeg can read, up to 40 MB and 8 minutes),
+  header `X-Worker-Token`. Answers a ZIP of `<stem>.m4a`. One song at a time; a second one gets HTTP 429.
 
-Maximum upload is 25 MB and maximum audio duration is 8 minutes. The worker uses temporary storage and deletes it after the request. Set a long random `DEMUCS_WORKER_TOKEN` secret in the worker environment. Every `POST /separate` request must send it as the `X-Worker-Token` header. Also put the worker behind a private service or restrict access before using it publicly. Do not expose an unauthenticated compute endpoint to the internet.
+## Settings (optional env vars)
+`DEMUCS_MODEL` (default `htdemucs_6s`), `TORCH_THREADS`, `BLOCK_SECONDS` (30), `CONTEXT_SECONDS` (4),
+`AAC_BITRATE` (192k), `MAX_UPLOAD_MB` (40), `MAX_SECONDS` (480).
 
-## Local smoke test
-```bash
-docker build -f demucs-worker/Dockerfile -t mis-demucs .
-docker run --rm -p 8001:8001 mis-demucs
-curl -f http://localhost:8001/health
-curl -f http://localhost:8001/capabilities
-curl -f -H 'X-Worker-Token: YOUR_LOCAL_TEST_TOKEN' -F 'audio=@sample.mp3' http://localhost:8001/separate -o stems.zip
-unzip -l stems.zip
-```
-
-This worker is only a deployment scaffold until deployed and tested with a real audio file. The current public app does not mark separation as active automatically.
+## Licence
+Demucs code is MIT. The pretrained weights are published by Meta with no separate licence text, and the
+models were trained partly on research datasets. Check with a lawyer before charging money for separation.

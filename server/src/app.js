@@ -165,7 +165,7 @@ export function createApp(config, deps = {}) {
 
   function stemsNote(job) {
     if (job.provider === 'demucs-worker') {
-      return `Your Demucs worker returns 4 stems: vocals, drums, bass and other (guitar and piano are inside "other"). This server keeps them for ${config.jobTtlMinutes} minutes, or until it restarts.`;
+      { const names = (job.stems || []).map((x) => x.name); const gp = names.includes('guitar') || names.includes('piano'); return `Your Demucs worker returned ${names.length} stems: ${names.join(', ')}${gp ? '' : ' (guitar and piano are inside "other")'}. This server keeps them for ${config.jobTtlMinutes} minutes, or until it restarts.`; }
     }
     return 'Download or cache the stems soon: the engine keeps them for a limited time (Replicate about 1 hour, LALAL.AI about 24 hours).';
   }
@@ -225,7 +225,7 @@ export function createApp(config, deps = {}) {
   async function serveLocalStem(req, res, stem, name) {
     const st = await fsp.stat(stem.file).catch(() => null);
     if (!st) throw new HttpError(410, 'This stem is no longer on the server. Run the separation again.');
-    const headers = { 'Content-Type': stem.mime || 'audio/wav', 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600', 'Content-Disposition': `inline; filename="${name}.wav"` };
+    const headers = { 'Content-Type': stem.mime || 'audio/wav', 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600', 'Content-Disposition': `inline; filename="${name}.${stem.mime === 'audio/mp4' ? 'm4a' : stem.mime === 'audio/mpeg' ? 'mp3' : 'wav'}"` };
     const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
     if (m && (m[1] || m[2])) {
       let start = m[1] ? Number(m[1]) : Math.max(0, st.size - Number(m[2]));
@@ -346,7 +346,7 @@ export function createApp(config, deps = {}) {
       const { p: prov, problem } = providerFor('stems');
       const extra = prov && typeof prov.status === 'function' ? await prov.status() : { configured: !problem, problem: problem || undefined };
       const fb = config.stemsFallback ? { provider: config.stemsFallback, ready: Boolean(stemsFallback()) } : undefined;
-      return sendJson(res, 200, { provider: config.stemsProvider, stems: prov?.stemCount === 4 ? ['vocals', 'drums', 'bass', 'other'] : undefined, ...extra, fallback: fb }, { 'Cache-Control': 'no-store' });
+      return sendJson(res, 200, { provider: config.stemsProvider, stems: prov?.stemNames || (prov?.stemCount === 4 ? ['vocals', 'drums', 'bass', 'other'] : undefined), ...extra, fallback: fb }, { 'Cache-Control': 'no-store' });
     }
     if (m === 'POST' && p === '/api/stems') return startJob('stems', req, res);
     if (m === 'POST' && p === '/api/chords') return startJob('chords', req, res);

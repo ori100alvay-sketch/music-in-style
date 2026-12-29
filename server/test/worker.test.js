@@ -150,11 +150,9 @@ test('worker engine: setup problems, file types and a busy queue', async () => {
   const f = fakeFetch([(url) => url === `${W}/health` && new Promise(() => {})]);
   const s = await startServer({ ...ENV, DEMUCS_WORKER_QUEUE_MAX: '1' }, f, noSleep);
   try {
+    // Video and webm files are taken too: the worker reads the sound out of them with ffmpeg.
     const webm = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, ...Buffer.alloc(40)]);
-    const r = await uploadAndStart(s, webm);
-    assert.equal(r.status, 502);
-    assert.match((await r.json()).detail, /webm/);
-    assert.equal((await uploadAndStart(s)).status, 202);
+    assert.equal((await uploadAndStart(s, webm)).status, 202);
     const second = await uploadAndStart(s);
     assert.equal(second.status, 202);
     const { jobId } = await second.json();
@@ -201,4 +199,32 @@ test('stems engine status: asleep, ready, not set up, and cached', async () => {
     const st = await (await r.fetch('/api/stems/engine')).json();
     assert.deepEqual(st, { provider: 'replicate', configured: true });
   } finally { await r.close(); }
+});
+
+test('worker engine: six AAC stems from htdemucs_6s are served as m4a, and /api/stems/engine lists them', async () => {
+  const six = ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other'];
+  const m4a = (n) => Buffer.concat([Buffer.alloc(4), Buffer.from('ftypM4A '), Buffer.alloc(n, 3)]);
+  const zip = await makeZip(Object.fromEntries(six.map((k, i) => [`${k}.m4a`, m4a(200 + i)])));
+  const f = fakeFetch([
+    (url) => url === `${W}/health` && json({ ok: true, engine: 'demucs', readyForSeparation: true, model: 'htdemucs_6s', stems: ['drums', 'bass', 'other', 'vocals', 'guitar', 'piano'] }),
+    (url) => url === `${W}/separate` && new Response(zip, { status: 200, headers: { 'content-type': 'application/zip' } }),
+  ]);
+  const s = await startServer(ENV, f, noSleep);
+  try {
+    const eng = await (await s.fetch('/api/stems/engine')).json();
+    assert.deepEqual([...eng.stems].sort(), [...six].sort());
+    const start = await uploadAndStart(s);
+    assert.equal(start.status, 202);
+    const { jobId } = await start.json();
+    const done = await waitFor(async () => {
+      const j = await (await s.fetch(`/api/stems/${jobId}`)).json();
+      return j.status === 'succeeded' ? j : null;
+    });
+    assert.deepEqual(done.stems.map((x) => x.name).sort(), [...six].sort());
+    assert.match(done.note, /6 stems/);
+    const g = await s.fetch(new URL(done.stems.find((x) => x.name === 'guitar').url).pathname);
+    assert.equal(g.status, 200);
+    assert.equal(g.headers.get('content-type'), 'audio/mp4');
+    assert.match(g.headers.get('content-disposition'), /guitar\.m4a/);
+  } finally { await s.close(); }
 });
