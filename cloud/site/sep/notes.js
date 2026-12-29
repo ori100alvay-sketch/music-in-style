@@ -148,21 +148,34 @@
   }
 
   let got = null; const need = c => new Promise(ok => { got = ok; self.postMessage({ t: 'need', c }); });
+  /* one channel at 32 kHz, the rate everything here was tuned for */
   const LO = 8000; /* rate of the small copies that are used to compare channels */
 
+  /* The beat tracker answers "about when"; a click has to be exactly on the drums. This finds how far, on the whole song, the hits really are
+     from the beats that were found: the middle value over all the beats, in seconds (0 when it is not clear). */
+  const EH = 64;
+  function env(x) { const e = new Float32Array(Math.floor(x.length / EH)); for (let i = 0; i < e.length; i++) { let s = 0; for (let j = i * EH; j < (i + 1) * EH; j++) s += x[j] * x[j]; e[i] = s / EH; } return e; }
+  function phase(e, sr, beats) {
+    const h = EH / sr, w = Math.round(.075 / h), o = []; let mx = 0; for (const v of e) if (v > mx) mx = v;
+    for (const b of beats) { const c = Math.round(b / h); if (c < w + 8 || c + w + 8 >= e.length) continue; let best = 0, at = 0; for (let i = c - w; i <= c + w; i++) { const a = (e[i - 1] + e[i - 2] + e[i - 3] + e[i - 4]) / 4, z = (e[i] + e[i + 1] + e[i + 2]) / 3; if (z < mx * .003) continue; const r = Math.log((z + mx * 1e-5) / (a + mx * 1e-5)); if (r > best) { best = r; at = i; } } if (best > 1.1) o.push(at * h - b); }
+    if (o.length < Math.max(8, beats.length * .2)) return 0; o.sort((a, b) => a - b); const md = o[o.length >> 1], q = o.filter(v => Math.abs(v - md) < .02).length / o.length; return q > .45 ? +md.toFixed(4) : 0;
+  }
+
   async function run(m, say) {
-    const { ch, sr, n } = m, C = ch.length, tr = {}, pk = {}, lv = {}, low = [], D = {}, mix = new Float32Array(n);
+    const { ch } = m, sr = 32000, n = Math.floor(m.n * sr / m.sr), C = ch.length, one = async c => { const x = await need(c); if (m.sr === sr) return x; const r = resample(x, 0, 1, m.sr, sr), o = new Int16Array(n); for (let q = 0; q < n; q++) o[q] = Math.max(-32768, Math.min(32767, r[q] * 32768)); return o; }, tr = {}, pk = {}, lv = {}, low = [], D = {}, en = {}, only = m.only === 'grid', mix = new Float32Array(n);
     for (let c = 0; c < C; c++) {
-      const k = ch[c], x = await need(c), g = (k === 'vocals' ? .4 : k === 'drums' ? .6 : 1) / 32768; for (let q = 0; q < n; q++) mix[q] += x[q] * g;
+      const k = ch[c], x = await one(c), g = (k === 'vocals' ? .4 : k === 'drums' ? .6 : 1) / 32768; for (let q = 0; q < n; q++) mix[q] += x[q] * g;
+      if (k === 'drums') en.d = env(x);
+      if (only) { say(.8 * (c + 1) / C, k); continue; }
       pk[k] = peaks(x, 0, 1, sr); lv[k] = loud(pk[k]); if (k === 'drums') D[k] = drums(x, 0, 1, sr); else { const r = resample(x, 0, 1, sr, LO), o = new Int16Array(r.length); for (let q = 0; q < o.length; q++) o[q] = Math.max(-32768, Math.min(32767, r[q] * 32768)); low[c] = o; }
       say(.08 * (c + 1) / C, k);
     }
-    const mx = Math.max(...Object.values(lv), 1e-6), P = ch.filter(k => k !== 'drums' && lv[k] > mx * .02); let i = 0;
-    for (const k of ch) {
+    const mx = Math.max(...Object.values(lv), 1e-6), P = only ? [] : ch.filter(k => k !== 'drums' && lv[k] > mx * .02); let i = 0;
+    if (!only) for (const k of ch) {
       const c = ch.indexOf(k); let N = [];
       if (k === 'drums') { if (lv[k] > mx * .02) N = D[k]; }
       else if (P.includes(k)) {
-        const o = RANGE[k] || RANGE.strings, j = i++; N = await pitched(resample(await need(c), 0, 1, sr, SR), o, x => say(.08 + .74 * (j + x) / P.length, k));
+        const o = RANGE[k] || RANGE.strings, j = i++; N = await pitched(resample(await one(c), 0, 1, sr, SR), o, x => say(.08 + .74 * (j + x) / P.length, k));
         N = N.filter(q => { let p = 0; const a = Math.floor(q[0] * PEAKS), b = Math.min(pk[k].length, a + 8); for (let z = a; z < b; z++) p = Math.max(p, pk[k][z]); return p > lv[k] * .06; });
         /* separation always leaks a little: a note is kept only where its pitch is really strong, compared with the same moment in the other channels */
         const pow = z => (t, l, p) => tone(low[z], 0, 1, LO, t, l, p), mine = pow(c);
@@ -175,7 +188,8 @@
     say(.82, 'chords'); await tick();
 if (typeof chordx === 'undefined') importScripts(base + '../cx.js');
     const r = await chordx(mix, sr, q => say(.82 + .17 * q, 'chords'));
-    return { v: VERSION, dur: n / sr, bpm: r.bpm, key: r.key, beats: Array.from(r.beats, t => +t.toFixed(3)), bars: r.bars.map(b => ({ t: +b.t.toFixed(3), c: b.c })), tr };
+    let off = en.d ? phase(en.d, sr, r.beats) : 0; if (!off) { for (let q = 0; q < n; q++) mix[q] *= 32768; off = phase(env(mix), sr, r.beats); }
+    return { v: VERSION, off, dur: n / sr, bpm: r.bpm, key: r.key, beats: Array.from(r.beats, t => +t.toFixed(3)), bars: r.bars.map(b => ({ t: +b.t.toFixed(3), c: b.c })), tr };
   }
 
   let busy = false;

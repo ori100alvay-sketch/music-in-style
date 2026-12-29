@@ -60,7 +60,7 @@ html #q{min-height:50px;font-size:17px;border-radius:14px;padding-inline:18px}
 html .chips{gap:8px}
 html .chips>.btn,html .chips>button,html .chips>a.ctl{min-height:36px;padding:0 14px;border-radius:999px;font-size:14px}
 @media(max-width:760px){
-  html #fl.chips,html #ar.chips,html #lfx{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:2px;margin-inline:calc(-1*max(16px,4vw));padding-inline:max(16px,4vw)}
+  html #fl.chips,html #ar.chips,html #lfx{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:2px;margin-inline:calc(-1*max(16px,3vw));padding-inline:max(16px,3vw)}
   html #fl.chips::-webkit-scrollbar,html #ar.chips::-webkit-scrollbar,html #lfx::-webkit-scrollbar{display:none}
   html #fl.chips>*,html #ar.chips>*,html #lfx>*{flex:none}
 }
@@ -124,3 +124,15 @@ body.stage.sun{--bt:var(--p1);--mt:var(--ac)}
 #head .logo svg{width:34px;height:34px;flex:none}
 #head .wm{font-weight:400;font-size:15px;letter-spacing:.12em;text-transform:uppercase}
 #head .wm i{font-style:normal;color:#8d9a99}
+
+/* round 2 (29.12 night): fast touch, pressed states, discovery rail */
+a,button,summary,label,select,input[type=range],[role=button]{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+html a.sg:active,html .dcol li a:active,html #nav a:active,html .chips>*:active,html .cont:active,html .pjh:active{transform:scale(.98);transition:transform .08s}
+html a.sg,html .dcol li a,html #nav a,html .cont,html .pjh{transition:transform .16s var(--ease),background .18s var(--ease)}
+html .disc{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+@media(max-width:820px){
+  html .disc{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin-inline:calc(-1*max(16px,4vw));padding:2px max(16px,4vw) 6px;scroll-padding-inline:max(16px,4vw)}
+  html .disc::-webkit-scrollbar{display:none}
+  html .disc>.dcol{flex:0 0 min(84%,340px);scroll-snap-align:start}
+}
+html .cont{border:0;background:var(--p1);box-shadow:0 0 0 .5px var(--line) inset;border-radius:var(--r-l)}

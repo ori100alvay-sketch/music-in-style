@@ -21,19 +21,19 @@ let R = null, id = null, pps = 60, big = null, raf = 0, W = null, job = 0, held 
 /* ---------- analysis ---------- */
 /* a short fingerprint of the channels, so a new separation gets a new analysis */
 async function mark(src, ch) { let h = 7; const st = Math.floor(src.n / 9); for (let i = 1; i < 9; i++) { const d = await src.read(i * st, i * st + 200); for (let j = 0; j < d.length; j += 3) h = Math.imul(h, 31) + d[j] | 0; } return ch.join() + src.n + ':' + h; }
-async function analyse(song, src, ch, force) {
-  const sig = await mark(src, ch); if (!force) { try { const o = await M.get(song + ':n'); if (o && o.sig === sig && o.r && o.r.v === 1) return o.r; } catch (e) { } }
+async function analyse(song, src, ch, force, only) {
+  const sig = await mark(src, ch); if (!force) { try { const o = await M.get(song + ':n'); if (o && o.sig === sig && o.r && o.r.v === 1 && (!only || o.r.off != null)) return o.r; if (only) { const g = await M.get(song + ':g'); if (g && g.sig === sig) return g.r; } } catch (e) { } }
   if (W) W.terminate(); W = new Worker('sep/notes.js'); const w = W, my = ++job; let lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch (e) { }
   try {
     const r = await new Promise((ok, no) => {
       w.onmessage = async e => { const m = e.data || {};
         if (m.t === 'p') { if (my === job) { $('#stWp').value = m.x; $('#stWt').textContent = m.s === 'chords' ? T('מוצא קצב, תיבות, סולם ואקורדים', 'Finding the beat, bars, key and chords') : T('כותב את התווים: ', 'Writing the notes: ') + nameOf(m.s); } }
-        else if (m.t === 'need') { try { const x = new Int16Array(src.n), B = src.R * 8; for (let a = 0; a < src.n; a += B) { const z = Math.min(src.n, a + B), d = await src.read(a, z); for (let i = a, q = m.c; i < z; i++, q += src.C) x[i] = d[q]; } w.postMessage({ t: 'ch', x }, [x.buffer]); } catch (er) { no(er); } }
+        else if (m.t === 'need') { try { const x = new Int16Array(src.n), B = src.R * 8; for (let a = 0; a < src.n; a += B) { const z = Math.min(src.n, a + B), d = await src.read(a, z); if (src.C === ch.length) for (let i = a, q = m.c; i < z; i++, q += src.C) x[i] = d[q]; else for (let i = a, q = 2 * m.c; i < z; i++, q += src.C) x[i] = (d[q] + d[q + 1]) >> 1; } w.postMessage({ t: 'ch', x }, [x.buffer]); } catch (er) { no(er); } }
         else if (m.t === 'done') ok(m.r); else if (m.t === 'err') no(Object.assign(Error(m.msg), { code: m.code })); };
       w.onerror = e => { try { e.preventDefault(); } catch (x) { } no(Error('worker')); };
-      w.postMessage({ t: 'run', ch, sr: src.R, n: src.n, ort: window.MS_ORT });
+      w.postMessage({ t: 'run', only, ch, sr: src.R, n: src.n, ort: window.MS_ORT });
     });
-    try { await M.put(song + ':n', { sig, r }); } catch (e) { } return r;
+    try { await M.put(song + (only ? ':g' : ':n'), { sig, r }); } catch (e) { } return r;
   } finally { w.terminate(); if (W === w) W = null; try { lock && lock.release(); } catch (e) { } }
 }
 const wait = (h, t) => { $('#stW').hidden = !h; if (h) { $('#stWh').textContent = h; $('#stWt').textContent = t || ''; } };
@@ -45,7 +45,7 @@ async function open(force) {
   try { const r = await analyse(s.id, await M.source(), s.stems, force === true); if (id !== s.id || !D.open) return; R = r; wait(''); lanes(); size(); S.scrollLeft = 0; loop(); }
   catch (e) { if (id !== s.id || !D.open) return; console.warn('studio', e); wait(T('לא הצלחתי לפרק את השיר', 'I could not take the song apart'), e.code === 'download' || e.code === 'runtime' ? T('המנוע לא ירד. בדוק את האינטרנט ולחץ ״נתח שוב״.', 'The engine did not download. Check the connection and press Analyse again.') : T('לחץ ״נתח שוב״. אם זה חוזר, סגור אפליקציות אחרות ונסה שוב.', 'Press Analyse again. If it repeats, close other apps and retry.')); }
 }
-function texts() { $('#stX').textContent = T('סגור', 'Close'); $('#stAi').textContent = T('הפרדה נקייה עם AI', 'Clean separation with AI'); $('#stRe').textContent = T('נתח שוב', 'Analyse again'); $('#stZo').setAttribute('aria-label', T('הקטן את ציר הזמן', 'Zoom out')); $('#stZi').setAttribute('aria-label', T('הגדל את ציר הזמן', 'Zoom in')); S.setAttribute('aria-label', T('ציר הזמן של השיר', 'Song time line'));
+function texts() { $('#stX').textContent = T('סגור', 'Close'); $('#stAi').textContent = T('הפרדה מקצועית', 'Professional separation'); $('#stRe').textContent = T('נתח שוב', 'Analyse again'); $('#stZo').setAttribute('aria-label', T('הקטן את ציר הזמן', 'Zoom out')); $('#stZi').setAttribute('aria-label', T('הגדל את ציר הזמן', 'Zoom in')); S.setAttribute('aria-label', T('ציר הזמן של השיר', 'Song time line'));
   $('#stMi').title = T('תווים של כל הכלים, לפתיחה ב-Cubase ובתוכנות אחרות', 'Notes of every instrument, for Cubase and other programs'); $('#stWv').title = T('קובץ שמע לכל כלי', 'An audio file for each instrument');
   $('#stF').textContent = T('הקש על שם של כלי כדי להגדיל אותו ולראות את שמות התווים. הקש על ציר הזמן כדי לקפוץ. הזיהוי אוטומטי, ולכן ייתכנו טעויות, בעיקר בקטעים עמוסים.', 'Tap an instrument name to enlarge it and see note names. Tap the time line to jump. Detection is automatic, so expect some mistakes, mostly in busy parts.'); }
 
@@ -119,8 +119,8 @@ const crcT = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i
 async function wavs(say) {
   const src = await M.source(), ch = M.state().stems, pad = Math.round(grid().pad * src.R), parts = [], dir = []; let at = 0; const le = (n, b) => { const o = []; for (let i = 0; i < b; i++) o.push(Math.floor(n / 256 ** i) & 255); return o; };
   for (let c = 0; c < ch.length; c++) {
-    const len = 44 + (src.n + pad) * 2, H = new Uint8Array([82, 73, 70, 70, ...le(len - 8, 4), 87, 65, 86, 69, 102, 109, 116, 32, 16, 0, 0, 0, 1, 0, 1, 0, ...le(src.R, 4), ...le(src.R * 2, 4), 2, 0, 16, 0, 100, 97, 116, 97, ...le(len - 44, 4)]), body = [H, new Uint8Array(pad * 2)], B = src.R * 8; let crc = 0xFFFFFFFF; const eat = u => { for (let i = 0; i < u.length; i++) crc = crcT[(crc ^ u[i]) & 255] ^ crc >>> 8; }; eat(H); eat(body[1]);
-    for (let a = 0; a < src.n; a += B) { const z = Math.min(src.n, a + B), d = await src.read(a, z), x = new Int16Array(z - a); for (let i = 0, q = c; i < x.length; i++, q += src.C) x[i] = d[q]; const u = new Uint8Array(x.buffer); eat(u); body.push(u); say((c + z / src.n) / ch.length); }
+    const W = src.C / ch.length, len = 44 + (src.n + pad) * 2 * W, H = new Uint8Array([82, 73, 70, 70, ...le(len - 8, 4), 87, 65, 86, 69, 102, 109, 116, 32, 16, 0, 0, 0, 1, 0, W, 0, ...le(src.R, 4), ...le(src.R * 2 * W, 4), 2 * W, 0, 16, 0, 100, 97, 116, 97, ...le(len - 44, 4)]), body = [H, new Uint8Array(pad * 2 * W)], B = src.R * 8; let crc = 0xFFFFFFFF; const eat = u => { for (let i = 0; i < u.length; i++) crc = crcT[(crc ^ u[i]) & 255] ^ crc >>> 8; }; eat(H); eat(body[1]);
+    for (let a = 0; a < src.n; a += B) { const z = Math.min(src.n, a + B), d = await src.read(a, z), x = new Int16Array((z - a) * W); for (let i = 0, q = c * W; i < x.length; i += W, q += src.C) for (let k = 0; k < W; k++) x[i + k] = d[q + k]; const u = new Uint8Array(x.buffer); eat(u); body.push(u); say((c + z / src.n) / ch.length); }
     const nm = [...new TextEncoder().encode(NAME[ch[c]] ? NAME[ch[c]][1] + '.wav' : ch[c] + '.wav')], cr = le((crc ^ 0xFFFFFFFF) >>> 0, 4), com = [20, 0, 0, 8, 0, 0, 0, 0, 33, 0, ...cr, ...le(len, 4), ...le(len, 4), ...le(nm.length, 2), 0, 0], lh = new Uint8Array([80, 75, 3, 4, ...com, ...nm]); dir.push(new Uint8Array([80, 75, 1, 2, 20, 0, ...com, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...le(at, 4), ...nm])); parts.push(new Blob([lh, ...body])); at += lh.length + len;
   }
   const dl = dir.reduce((a, d) => a + d.length, 0); return new Blob([...parts, ...dir, new Uint8Array([80, 75, 5, 6, 0, 0, 0, 0, ...le(ch.length, 2), ...le(ch.length, 2), ...le(dl, 4), ...le(at, 4), 0, 0])], { type: 'application/zip' });
@@ -147,5 +147,5 @@ async function add(F) {
   for (const f of F) { $('#lbS').textContent = T('שומר ', 'Saving ') + (++i) + ' / ' + F.length; const nm = dec(f.name).replace(/\.[^.]+$/, ''); try { const s = match(f.name, all) || M.newSong(nm.replace(/[_]+/g, ' ')); await M.attach(s.id, f); done.push(s.id); } catch (e) { bad.push(nm); } }
   run = false; await libUi(); $('#lbS').textContent = done.length + ' ' + T('שירים נשמרו', 'songs saved') + (bad.length ? '. ' + T('לא נשמרו, אולי אין מקום: ', 'Not saved, maybe there is no room: ') + bad.join(', ') : '') + '. ' + T('כשפותחים שיר בפעם הראשונה הוא מופרד לכלים לבד, ומאז הוא מוכן.', 'The first time you open a song it is separated by itself, and from then on it is ready.'); }
 addEventListener('hashchange', () => { if (location.hash === '#notebook' && !run) libUi(); }); libUi();
-window.MSstudio = { open, res: () => R, midi, wavs, D };
+window.MSstudio = { analyse, open, res: () => R, midi, wavs, D };
 })();

@@ -1,20 +1,21 @@
-/* Music in Style: separating the original song into vocals, drums, bass and the rest, inside the browser.
-   Runs as a Web Worker. The model is HT-Demucs v4 (4 stems) in ONNX, with its weights stored as 16-bit numbers
+/* Music in Style: separating the original song into vocals, guitar, piano, bass, drums and the rest, inside the browser.
+   Runs as a Web Worker. The model is HT-Demucs v4, six instruments (htdemucs_6s, by Meta) in ONNX, with its weights stored as 16-bit numbers
    and widened back to 32-bit when the session starts, so the result is the same as the full model.
    The spectrogram code around the model follows demucs-js by Kevin Gibbons (MIT), with the inverse STFT length
    fixed (the original read past the end of each row). Model runtime: onnxruntime-web 1.23.0 (MIT). See LICENSE.txt.
 
-   Message in:  {t:'run', L:Float32Array, R:Float32Array, out:32000}   (44.1 kHz stereo, transferred)
-   Messages out: {t:'p', x:0..1, phase}   {t:'ep', ep}   {t:'done', pcm:Int16Array, ch:[...], ep}   {t:'err', msg, code}
-   pcm is interleaved, one mono channel per instrument, at the `out` rate. */
+   Message in:  {t:'run', L:Float32Array, R:Float32Array}   (44.1 kHz stereo, transferred)
+   Messages out: {t:'p', x:0..1, phase}   {t:'ep', ep}   {t:'blk', s:[Int16Array]}   {t:'done', ch:[...], n, ep}   {t:'err', msg, code}
+   Each blk is the next stretch of the song: one interleaved stereo array per instrument, in the order of ch. The page writes it to the
+   device at once, so a whole separated song is never held in memory. */
 'use strict';
 (function () {
   const SR = 44100, SEG = Math.floor(7.8 * SR), NFFT = 4096, HL = 1024, FR = 2048, PAD = 1536;
   const OVERLAP = 0.25, STRIDE = Math.floor((1 - OVERLAP) * SEG);
   /* model output order, and the app's names for them (the app calls "the rest" strings) */
-  const SRC = ['drums', 'bass', 'other', 'vocals'];
-  const OUT_CH = ['vocals', 'bass', 'drums', 'strings'], OUT_FROM = [3, 1, 0, 2];
-  const MODEL = { parts: ['m1.bin', 'm2.bin', 'm3.bin'], bytes: 90558967, key: 'htdemucs-h-1' };
+  const SRC = ['drums', 'bass', 'other', 'vocals', 'guitar', 'piano'];
+  const OUT_CH = ['vocals', 'guitar', 'piano', 'bass', 'drums', 'strings'], PURE = [3, 4, 5, 1, 0]; /* the last one is made from what is left */
+  const MODEL = { parts: ['h1.bin', 'h2.bin'], bytes: 59892055, key: 'htdemucs6-h-1' }, OLD = 'htdemucs-h-1';
 
   /* ---------- FFT (radix 2, tables made once) ---------- */
   const N = NFFT, LOG = 12, REV = new Uint16Array(N), COS = new Float64Array(N / 2), SIN = new Float64Array(N / 2);
@@ -112,7 +113,7 @@
       else { const a = new Uint8Array(await r.arrayBuffer()); buf.set(a, got); got += a.length; say(got / MODEL.bytes); }
     }
     if (got !== MODEL.bytes) throw Object.assign(new Error('size'), { code: 'download' });
-    try { await idb('readwrite', s => s.put(buf.buffer, MODEL.key)); } catch (e) { }
+    try { await idb('readwrite', s => { s.delete(OLD); return s.put(buf.buffer, MODEL.key); }); } catch (e) { }
     return buf;
   }
   /* onnxruntime-web: the scripts come from the jsDelivr npm CDN (allowed for the page's scripts), the .wasm binary
@@ -143,15 +144,16 @@
     throw Object.assign(new Error('session: ' + (last && last.message)), { code: 'session' });
   }
 
-  /* one model step on a chunk of SEG samples: returns 4 sources x 2 channels, each SEG long */
+  /* one model step on a chunk of SEG samples: returns [left, right] for each source we use */
   async function step(s, mixL, mixR) {
     const ort = ortLib, z = spec([mixL, mixR], SEG), le = z.le;
     const wave = new Float32Array(2 * SEG); wave.set(mixL, 0); wave.set(mixR, SEG);
     const feeds = {}; feeds[s.inputNames[0]] = new ort.Tensor('float32', wave, [1, 2, SEG]); feeds[s.inputNames[1]] = new ort.Tensor('float32', z.data, [1, 4, FR, le]);
     const res = await s.run(feeds), X = res[s.outputNames[0]], Xt = res[s.outputNames[1]];
     const xd = X.data, td = Xt.data, out = [];
-    if (X.dims[1] !== 4 || X.dims[2] !== 4 || X.dims[4] !== le || Xt.dims[3] !== SEG) throw Object.assign(new Error('shape'), { code: 'model' });
-    for (let k = 0; k < 4; k++) {
+    if (X.dims[1] !== SRC.length || X.dims[2] !== 4 || X.dims[4] !== le || Xt.dims[3] !== SEG) throw Object.assign(new Error('shape'), { code: 'model' });
+    for (let k = 0; k < SRC.length; k++) {
+      if (!PURE.includes(k)) { out.push(null); continue; }
       const a = td.slice((k * 2) * SEG, (k * 2 + 1) * SEG), b = td.slice((k * 2 + 1) * SEG, (k * 2 + 2) * SEG);
       ispecPair(xd, k, le, SEG, a, b); out.push([a, b]);
     }
@@ -159,7 +161,7 @@
     return out;
   }
 
-  async function separate(L, R, outRate, say) {
+  async function separate(L, R, say) {
     const n = L.length;
     /* normalise like demucs (whole-song mean and spread of the mono mix) */
     let mu = 0, sq = 0; for (let i = 0; i < n; i++) { const v = (L[i] + R[i]) / 2; mu += v; sq += v * v; }
@@ -171,8 +173,7 @@
 
     const W = new Float32Array(SEG); for (let i = 0; i < SEG; i++) W[i] = i <= SEG / 2 ? i + 1 : SEG - i;
     let mx = 0; for (let i = 0; i < SEG; i++) mx = Math.max(mx, W[i]); for (let i = 0; i < SEG; i++) W[i] /= mx;
-    const acc = OUT_CH.map(() => new Float32Array(SEG)), wsum = new Float32Array(SEG);
-    const stepR = SR / outRate, outLen = Math.floor(n / stepR), C = OUT_CH.length, pcm = new Int16Array(outLen * C);
+    const acc = PURE.map(() => [new Float32Array(SEG), new Float32Array(SEG)]), wsum = new Float32Array(SEG);
     const total = Math.ceil(n / STRIDE), cL = new Float32Array(SEG), cR = new Float32Array(SEG);
     let j = 0;
     for (let k = 0, off = 0; off < n; k++, off += STRIDE) {
@@ -185,27 +186,21 @@
       /* a GPU that returns NaN: start the chunk again on the CPU */
       if (sessEp === 'webgpu' && !Number.isFinite(y[0][0][len >> 1] + y[3][1][len >> 2])) { s = await session(() => { }, true); post({ t: 'ep', ep: sessEp }); y = await step(s, cL, cR); }
       const tr = Math.floor(delta / 2);
-      for (let c = 0; c < C; c++) {
-        const [a, b] = y[OUT_FROM[c]], A = acc[c];
-        for (let t = 0; t < len; t++) A[t] += W[t] * (a[tr + t] + b[tr + t]) * 0.5;
-      }
+      PURE.forEach((q, c) => { const [a, b] = y[q], [A, B] = acc[c]; for (let t = 0; t < len; t++) { A[t] += W[t] * a[tr + t]; B[t] += W[t] * b[tr + t]; } });
       for (let t = 0; t < len; t++) wsum[t] += W[t];
-      /* everything before the next chunk is final: write it out, resampled to the app's rate */
-      const last = off + STRIDE >= n, fin = last ? n : off + STRIDE;
-      for (; j < outLen; j++) {
-        const p = j * stepR, i = Math.floor(p);
-        if (!last && i + 1 >= fin) break; if (i >= n) break;
-        const r = i - off, fr = p - i, r1 = Math.min(r + 1, len - 1);
-        for (let c = 0; c < C; c++) {
-          const A = acc[c], v0 = A[r] / (wsum[r] || 1), v1 = A[r1] / (wsum[r1] || 1);
-          const v = (v0 + (v1 - v0) * fr) * sd;
-          pcm[j * C + c] = Math.max(-32768, Math.min(32767, Math.round(v * 32767)));
-        }
+      /* everything before the next chunk is final: send it out. "The rest" is the song itself minus the other instruments, so nothing
+         gets lost: all the channels together are exactly the original recording */
+      const last = off + STRIDE >= n, fin = last ? n : off + STRIDE, m = fin - j, out = OUT_CH.map(() => new Int16Array(m * 2)), cut = v => v > 32767 ? 32767 : v < -32768 ? -32768 : Math.round(v);
+      for (let i = 0; i < m; i++) {
+        const p = j + i, r = p - off, w = 32767 * sd / (wsum[r] || 1); let rl = (L[p] * sd + mu) * 32767, rr = (R[p] * sd + mu) * 32767;
+        for (let c = 0; c < PURE.length; c++) { const l = cut(acc[c][0][r] * w), q = cut(acc[c][1][r] * w); out[c][2 * i] = l; out[c][2 * i + 1] = q; rl -= l; rr -= q; }
+        out[PURE.length][2 * i] = cut(rl); out[PURE.length][2 * i + 1] = cut(rr);
       }
-      if (!last) { for (const A of acc) { A.copyWithin(0, STRIDE); A.fill(0, SEG - STRIDE); } wsum.copyWithin(0, STRIDE); wsum.fill(0, SEG - STRIDE); }
+      post({ t: 'blk', s: out }, out.map(x => x.buffer)); j = fin;
+      if (!last) { for (const A of acc.flat()) { A.copyWithin(0, STRIDE); A.fill(0, SEG - STRIDE); } wsum.copyWithin(0, STRIDE); wsum.fill(0, SEG - STRIDE); }
       say(0.3 + 0.7 * (k + 1) / total, 'run');
     }
-    return { pcm, ch: OUT_CH, ep: sessEp };
+    return { n };
   }
 
   function post(m, tr) { try { self.postMessage(m, tr || []); } catch (e) { } }
@@ -220,8 +215,8 @@
       try {
         let lastP = -1;
         const say = (x, phase) => { const q = Math.round(x * 1000); if (q !== lastP) { lastP = q; post({ t: 'p', x, phase }); } };
-        const r = await separate(m.L, m.R || m.L, m.out || 32000, say);
-        post({ t: 'done', pcm: r.pcm, ch: r.ch, ep: r.ep }, [r.pcm.buffer]);
+        const r = await separate(m.L, m.R || m.L.slice(), say);
+        post({ t: 'done', ch: OUT_CH, n: r.n, ep: sessEp });
       } catch (e) {
         post({ t: 'err', code: (e && e.code) || 'error', msg: String(e && e.message || e) });
       } finally { busy = false; }

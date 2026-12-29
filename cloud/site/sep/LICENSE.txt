@@ -9,3 +9,7 @@ notes.bin: the note transcription model of Basic Pitch (nmp.onnx, ICASSP 2022). 
   Note decoding in notes.js is a JavaScript port of basic_pitch/note_creation.py, changed for this site.
 ort.bin: ort-wasm-simd-threaded.jsep.wasm of onnxruntime-web 1.23.0, gzipped, otherwise unchanged. MIT License, Copyright Microsoft Corporation.
 ff.bin: ffmpeg-core.wasm of @ffmpeg/core 0.12.10, gzipped, otherwise unchanged. GPL-2.0-or-later. Source: https://github.com/ffmpegwasm/ffmpeg.wasm
+
+h1.bin + h2.bin: the HT-Demucs v4 model with six instruments (htdemucs_6s, file 5c90dfd2-34c22ccb.th from dl.fbaipublicfiles.com), converted to ONNX with
+  16-bit weights and cut in two. MIT License, Copyright (c) Meta Platforms, Inc. and affiliates. Source: https://github.com/facebookresearch/demucs
+  The model was trained by Meta partly on the MUSDB18-HQ data set; check the terms of use before charging money for it.
