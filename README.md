@@ -2,6 +2,10 @@
 
 The Render Blueprint (`render.yaml`) deploys the website/API on the free plan. The main web container is intentionally lightweight and **does not install or start Demucs/PyTorch**. The separate open-source worker scaffold is in `demucs-worker/`; it must be deployed separately on a host with enough CPU, RAM, and disk. No paid inference provider is called.
 
+## Phone app
+
+The iPhone and Android app source is in [`mobile/`](mobile/README.md) (Capacitor shell around the web app).
+
 ## Instrument separation: deliberately disabled until verified
 
 The website checks `/api/separation-status` and enables the upload action only when a local Demucs worker responds as ready after a real audio smoke test. Without that proof, the feature remains unavailable and the API returns a clear disabled response. This is intentional: automated CI mocks inference and validates upload handling and ZIP packaging, but does not prove that a neural model can run on the production host.

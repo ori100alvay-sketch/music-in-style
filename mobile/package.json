@@ -1,0 +1,26 @@
+{
+  "name": "music-in-style-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Music in Style native app for iPhone and Android (Capacitor shell around the web app)",
+  "type": "module",
+  "scripts": {
+    "sync-web": "node scripts/sync-web.mjs",
+    "sync": "node scripts/sync-web.mjs && npx cap sync",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@capacitor-community/keep-awake": "8.0.1",
+    "@capacitor/android": "8.7.2",
+    "@capacitor/core": "8.7.2",
+    "@capacitor/ios": "8.7.2",
+    "@capacitor/splash-screen": "8.0.3",
+    "@capacitor/status-bar": "8.0.6"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.7.2"
+  }
+}

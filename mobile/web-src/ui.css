@@ -1,0 +1,38 @@
+/* Music in Style: design layer, loaded after every other style.
+   One type scale, one button, one panel and calm surfaces, so every screen reads the same.
+   It sets looks only (type, spacing inside parts, corners, borders, colours), never layout. */
+:root{--r-s:10px;--r-m:12px;--r-l:20px}
+html{-webkit-text-size-adjust:100%;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+body{font-family:Rubik,"Noto Sans Hebrew",Heebo,Arial,sans-serif;font-size:16px;line-height:1.55}
+
+/* type: three heading sizes, one weight */
+h1,h2,h3{font-weight:600;letter-spacing:-.01em;line-height:1.15;text-wrap:balance}
+h1{font-size:clamp(28px,5vw,44px)}
+h2{font-size:clamp(21px,2.6vw,26px)}
+h3{font-size:clamp(17px,2vw,19px)}
+.small{font-size:14px;line-height:1.5;color:var(--soft)}
+
+/* buttons: one shape, one height, one pressed look */
+.btn{min-height:44px;padding:8px 16px;border-radius:var(--r-m);border:1px solid var(--line);background:var(--p1);color:var(--ink);font-size:15px;font-weight:500;line-height:1.2;letter-spacing:0;transition:background .15s,border-color .15s,color .15s,transform .1s}
+.btn:hover{background:var(--p2);border-color:#3a3a42}
+.btn:active{transform:scale(.98)}
+.btn[aria-pressed=true]{background:var(--acs);border-color:var(--ac);color:var(--ink)}
+.gold,.btn.gold{background:var(--ac);border-color:var(--ac);color:#160f02;font-weight:600}
+.gold:hover,.btn.gold:hover{background:var(--ac2);border-color:var(--ac2)}
+.btn:focus-visible,.seg3 button:focus-visible,.ctl:focus-visible,a:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+
+/* panels and pills */
+.box{border-radius:var(--r-l);border:1px solid var(--line);padding:clamp(16px,3.5vw,24px);gap:14px}
+.ctl{border-radius:var(--r-m)}
+.seg3{border-radius:var(--r-m);padding:3px}
+.seg3 button{border-radius:var(--r-s);font-size:15px}
+
+/* section headers: same gap above every list */
+.hd{margin:28px 0 10px;gap:10px}
+.hd h2{font-size:clamp(19px,2.2vw,22px)}
+
+@media(max-width:640px){
+ .box{border-radius:16px}
+ .hd{margin:22px 0 8px}
+}
+@media(prefers-reduced-motion:reduce){.btn{transition:none}.btn:active{transform:none}}
