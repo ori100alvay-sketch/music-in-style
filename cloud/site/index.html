@@ -417,7 +417,7 @@ const T={min:'הקטן את הנגן',max:'הצג את כל הנגן',on:'הנג
 const b=document.createElement('button');b.type='button';b.className='trM nc';b.id='trM';b.innerHTML='<i aria-hidden="true"></i>';b.setAttribute('aria-controls','trr');tr.prepend(b);
 const set=(on,say)=>{s.classList.toggle('trm',on);b.setAttribute('aria-expanded',String(!on));b.setAttribute('aria-label',on?T.max:T.min);b.title=on?T.max:T.min;
  if(say!==undefined){const P=pf();if(P){P.mini=on;try{Y.save&&Y.save('prof',P)}catch{}}try{Y.toast&&Y.toast(on?T.on:T.off)}catch{}try{dispatchEvent(new Event('resize'))}catch{}}};
-let on=false;try{const P=pf()||JSON.parse(localStorage.getItem('hk.prof')||'{}');on=!!(P&&P.mini)}catch{}set(on);
+let on=false;try{const P=pf()||JSON.parse(localStorage.getItem('hk.prof')||'{}');on=P&&P.mini!=null?!!P.mini:matchMedia('(max-width:640px)').matches}catch{}set(on);
 b.addEventListener('click',e=>{e.stopPropagation();set(!s.classList.contains('trm'),1)});
 })();
 </script>
@@ -446,4 +446,5 @@ new MutationObserver(()=>{if(sg.hidden){pin=-1;set(false)}else if(rd)lbl()}).obs
 <link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="show.css">
 <script src="studio.js"></script>
 <script src="show.js"></script>
+<script src="phone.js"></script>
 </body></html>

@@ -82,7 +82,7 @@ html .pl{box-shadow:0 8px 24px rgba(0,0,0,.35)!important}
 /* bottom tab bar on phones: frosted, thin, gold for the current tab */
 @media(max-width:760px){
   html #nav{background:rgba(9,14,15,.84)!important;-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--line2)!important;padding:6px 4px calc(6px + env(safe-area-inset-bottom))!important}
-  html #nav a{font-size:11px!important;font-weight:500;color:var(--mute);gap:2px!important;border-radius:10px}
+  html #nav a{font-size:12px!important;font-weight:500;color:var(--mute);gap:2px!important;border-radius:10px}
   html #nav a svg{width:24px;height:24px;opacity:1!important}
   html #nav a[aria-current]{color:var(--ac2)!important}
 }
@@ -136,3 +136,32 @@ html .disc{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
   html .disc>.dcol{flex:0 0 min(84%,340px);scroll-snap-align:start}
 }
 html .cont{border:0;background:var(--p1);box-shadow:0 0 0 .5px var(--line) inset;border-radius:var(--r-l)}
+
+/* round 3 (30.12): the menu of a phone is at the bottom again (a blurred header holds a fixed menu inside itself), bigger touch targets and text, more room for the song */
+html .chips>.btn,html .btn.sm{min-height:44px}
+html a.lk,html .lk{min-height:24px}
+@media(max-width:640px){
+  html header#head{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--bg);transform:none;filter:none}
+  html #nav{top:auto!important;bottom:0!important}
+  html #nav a{font-size:13px!important;min-height:48px;color:var(--soft)}
+  html #song .seg3 button{min-height:44px;font-size:16px}
+  html #song .sh{gap:8px;padding-block:4px 6px}
+  #mbRow{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;flex:1 1 100%;min-width:0;margin-inline:-16px;padding-inline:16px;-webkit-overflow-scrolling:touch}
+  #mbRow::-webkit-scrollbar{display:none}
+  html body #song #mbRow>.btn,html body #song #mbRow .tabs .btn{flex:none;min-height:44px;margin:0;padding:8px 14px;white-space:nowrap;width:auto}
+  html body #song #mbRow .tabs{display:flex;flex:none;flex-wrap:nowrap;gap:8px;margin:0;padding:0;overflow:visible;width:auto}
+  html #song .sh>.shc{flex:1 1 100%}
+  #mbRow{order:9}
+  #song[data-mode=p] #mbAtt{order:-1;background:var(--mt);color:#0a1112;border-color:transparent}
+  #mbAtt[hidden]{display:none!important}
+  html #song #oC .ocT{display:none!important}
+  html #song:not([data-mode=p]) #oC{display:none!important}
+  html #amb{opacity:.4}
+  html body #toast{top:calc(70px + env(safe-area-inset-top));bottom:auto}
+  body.stage #mbAtt,body.stage #mbRow .tabs{display:none!important}
+  html .trM{width:auto;min-height:30px;height:auto;margin:-4px auto 0;padding:2px 16px;gap:10px;color:var(--soft)}
+  html .trM i{width:26px!important}
+  #mbLab{font-size:13px;white-space:nowrap}
+}
+@media(min-width:641px){#mbLab{display:none}}
+@media(prefers-contrast:more){:root{--soft:#d6d8da;--line:#6b7376}}

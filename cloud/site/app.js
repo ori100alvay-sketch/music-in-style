@@ -521,7 +521,7 @@ function pbSet(id){if(pbW!==id||!ST[id])return;const ins=pbIns(id);for(const[k]o
    hk.aiX סופר ניסיונות שלא הסתיימו (למשל טלפון שנגמר לו הזיכרון והדף נטען מחדש): אחרי שניים ברצף זה מפסיק לקרות לבד, והכפתורים נשארים */
 async function proSep(id){try{if(!AI.ok||busy||P.song.id!==id||!orig())return;if(pbW===id&&pbIns(id)){pbW=0;return toast('זה קובץ פלייבק בלי שירה, ולכן הוא מתנגן בדיוק כמו שהוא')}
  for(let i=0;i<16&&!(el.duration>0);i++)await new Promise(r=>setTimeout(r,250));if(busy||P.song.id!==id||!orig())return;
- if(el.duration>480)return toast('השיר מתנגן במלואו. ההפרדה המקצועית אפשרית בשירים של עד 8 דקות');
+ if(el.duration>900)return toast('השיר מתנגן במלואו. ההפרדה המקצועית אפשרית בשירים של עד 15 דקות');
  if(AI.mode==='local'&&(+load('aiX',0)||0)>=2)return toast('ההפרדה המקצועית לא הסתיימה במכשיר הזה פעמיים. סגור אפליקציות אחרות ולחץ ״הפרדה מקצועית״, או נסה במחשב');
  toast(ST[id]?'משדרג את הכלים להפרדה מקצועית ברקע. אפשר להמשיך לנגן':'השיר המקורי מתנגן כבר עכשיו. ההפרדה המקצועית לכלים נעשית ברקע ולוקחת כמה דקות');$('#aiB').click()}catch(e){console.warn('proSep',e)}}
 const recAsk=()=>{$('#recY').href=yt[P.song.id]?'https://www.youtube.com/watch?v='+yt[P.song.id]:'https://www.youtube.com/results?search_query='+encodeURIComponent(P.song.title+' '+(P.song.prot?P.song.artist:''));$('#recB').href='https://bandcamp.com/search?q='+encodeURIComponent(P.song.title);$('#recR').hidden=!tape.ok;$('#recD').showModal()};
@@ -711,7 +711,7 @@ window.MSst={onUi:null,esc,toast,state:()=>({id:P.song.id,title:P.song.title,ste
  library:()=>Object.keys(RC).map(id=>{const s=find(id);return s&&{id,title:s.title,artist:s.artist||'',file:RC[id].name||'',stems:!!ST[id]}}).filter(Boolean),
  newSong:title=>{const n={id:'n'+Date.now().toString(36)+Math.floor(Math.random()*1296).toString(36),title,artist:'',key:'Am',bpm:90,style:'ballad',x:1,text:'בית:\n[Am]'};notes.unshift(n);keepN();return n},
  attach:async(id,f)=>{await recPutBuf(id,f);stWipe(id);await idb('readwrite',s=>s.delete(id+':s'));delete MEM[id];delete MEM[id+':s'];delete ST[id];save('recst',ST);RC[id]={name:f.name,on:1,a:RC[id]?.a||[]};save('rec',RC);if(tape.id===id)tape={id:null,ok:false,url:tape.url}}};
-$('#aiB').onclick=()=>{const id=tape.id;delete RC[id]?.full;if(!orig()||!AI.ok)return;if(el.duration>480)return toast('הפרדה מלאה אפשרית לשיר באורך של עד 8 דקות');
+$('#aiB').onclick=()=>{const id=tape.id;delete RC[id]?.full;if(!orig()||!AI.ok)return;if(el.duration>900)return toast('הפרדה מלאה אפשרית לשיר באורך של עד 15 דקות');
  stemJob(id,async say=>{let f=MEM[id];try{f=f||await recGet(id)}catch{}if(!f)throw aiErr('הקובץ המלא לא נמצא. צרף אותו שוב');if(AI.mode==='local')return aiLocal(f,say,id);
   say(.02);const up=await aiJson('/api/uploads',{method:'POST',headers:{'Content-Type':f.type||'application/octet-stream','X-File-Name':encodeURIComponent(f.name||'song')},body:f});
   say(.06);let job=await aiJson('/api/stems',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({uploadId:up.uploadId})});const jid=job.jobId,t0=Date.now();
