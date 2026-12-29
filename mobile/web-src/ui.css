@@ -36,3 +36,8 @@ h3{font-size:clamp(17px,2vw,19px)}
  .hd{margin:22px 0 8px}
 }
 @media(prefers-reduced-motion:reduce){.btn{transition:none}.btn:active{transform:none}}
+
+/* 29.12 evening: last outliers from the style audit */
+.btn[aria-pressed],.seg3 .btn,.seg3 button{min-height:44px}
+#lkU{font-weight:500}
+#mDr{font-size:14px;min-height:36px}

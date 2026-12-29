@@ -266,6 +266,7 @@ RX.push([/^שונו (\d+) מתוך (\d+) אקורדים$/,'$1 of $2 chords chang
 /* מילון אקורדים: צורות לאורך הצוואר ושירים עם האקורד */
 RX.push([/^(.+), שריג (\d+)(, הצורה שמוצגת בשירים)?$/,(m,a,n,c)=>(D[a]||a)+', fret '+n+(c?', the shape shown in songs':'')],[/^שירים עם (\S+)$/,'Songs with $1'],[/^(\d+) אקורדים$/,'$1 chords'],[/^ועוד (\d+) שירים\. אפשר לחפש בדף הבית לפי שני אקורדים או יותר\.$/,'And $1 more songs. You can search on the home page by two or more chords.'],[/^אין עדיין שירים בספרייה עם (\S+)\.$/,'There are no songs with $1 in the library yet.'],[/^(.+), הצורה שמוצגת בשירים$/,(m,a)=>(D[a]||a)+', the shape shown in songs']);
 Object.assign(D,{"צורות לגיטרה לאורך הצוואר":"Guitar shapes along the neck","הקשה על צורה משמיעה אותה. אפשר לקבוע צורה שתוצג בכל השירים.":"Tap a shape to hear it. You can make one the shape shown in every song.","צורות לגיטרה":"Guitar shapes","פתוח":"Open","צורה נוספת":"Another shape","ארבעה מיתרים":"Four strings","אקורד אחד":"1 chord"});
+Object.assign(D,{"הקובץ גדול מדי לגיבוי של Music in Style":"The file is too large to be a Music in Style backup"});
 RX.push([/^השמע את המעבר ל(.+)$/,'Play the transition to $1'],[/^עצור את המעבר ל(.+)$/,'Stop the transition to $1']);
 RX.push([/^(\d+) מכות למעלה מול (\d+) למטה, באותו זמן\. הרשת המשותפת: (\d+) חלקים\.$/,'$1 beats on top against $2 below, in the same time. Shared grid: $3 parts.']);return{D,tr,start};
 })();
