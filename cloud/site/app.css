@@ -741,3 +741,6 @@ html.hc svg text{-webkit-text-stroke:0}
 #sheet .seg b.acS,#sheet [data-gi].acS{text-decoration:underline dashed var(--line);text-underline-offset:5px}
 @media(max-width:640px){#acX{padding:10px 12px;gap:4px 12px}#acX .row{gap:6px}#acX .row .btn{padding-inline:12px}#acX .acW span:nth-child(n+5){display:none}#acN{font-size:32px}#acX .acP{font-size:36px}}
 @media(prefers-reduced-motion:reduce){#acN,#acX .acL i{transition:none}}
+
+/* באנגלית, תיבת "הוסף מילים" בתוך דף שיר עברי נכתבת משמאל לימין (הנקודה בסוף המשפט, הכפתורים משמאל) */
+html[dir=ltr] .sheet .own{direction:ltr}

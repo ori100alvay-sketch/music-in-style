@@ -1,15 +1,16 @@
 
 ff.js + ffmpeg-core.wasm: backup decoding for files the browser can't read itself.
 ffmpeg-core.wasm is @ffmpeg/core 0.12.10 from npm, unchanged (sha256 9f57947a5bd530d8f00c5b3f2cb2a3492faa7e5d823315342d6a8656d0a6b7b7).
-Its JS loader comes from cdn.jsdelivr.net. Licence: GPL-2.0-or-later (FFmpeg). Source: https://github.com/ffmpegwasm/ffmpeg.wasm
+Its JS loader is ffc.js, a file of this site (cdn.jsdelivr.net only as a fallback). Licence: GPL-2.0-or-later (FFmpeg). Source: https://github.com/ffmpegwasm/ffmpeg.wasm
 Distributing it in a paid product brings GPL duties (offer the source of this binary); check this before charging money.
 
-notes.bin: the note transcription model of Basic Pitch (nmp.onnx, ICASSP 2022). Copyright 2022 Spotify AB.
+notes.txt (base64 text): the note transcription model of Basic Pitch (nmp.onnx, ICASSP 2022). Copyright 2022 Spotify AB.
   Licensed under the Apache License, Version 2.0, https://www.apache.org/licenses/LICENSE-2.0
   Note decoding in notes.js is a JavaScript port of basic_pitch/note_creation.py, changed for this site.
-ort.bin: ort-wasm-simd-threaded.jsep.wasm of onnxruntime-web 1.23.0, gzipped, otherwise unchanged. MIT License, Copyright Microsoft Corporation.
-ff.bin: ffmpeg-core.wasm of @ffmpeg/core 0.12.10, gzipped, otherwise unchanged. GPL-2.0-or-later. Source: https://github.com/ffmpegwasm/ffmpeg.wasm
+ort.wasm: ort-wasm-simd-threaded.jsep.wasm of onnxruntime-web 1.23.0, unchanged. MIT License, Copyright Microsoft Corporation.
+ort.js + ortj.js: dist/ort.min.js and dist/ort-wasm-simd-threaded.jsep.mjs of onnxruntime-web 1.23.0 from npm, unchanged except the source-map line. MIT License, Copyright Microsoft Corporation.
+ffc.wasm: ffmpeg-core.wasm of @ffmpeg/core 0.12.10, unchanged. ffc.js: dist/umd/ffmpeg-core.js of the same package, unchanged except the source-map line. GPL-2.0-or-later. Source: https://github.com/ffmpegwasm/ffmpeg.wasm
 
-h3.bin + h4.bin: the HT-Demucs v4 model with six instruments (htdemucs_6s, file 5c90dfd2-34c22ccb.th from dl.fbaipublicfiles.com), converted to ONNX with
+m0.txt to m9.txt (base64 text, joined in order): the HT-Demucs v4 model with six instruments (htdemucs_6s, file 5c90dfd2-34c22ccb.th from dl.fbaipublicfiles.com), converted to ONNX with
   16-bit weights and cut in two. MIT License, Copyright (c) Meta Platforms, Inc. and affiliates. Source: https://github.com/facebookresearch/demucs
   The model was trained by Meta partly on the MUSDB18-HQ data set; check the terms of use before charging money for it.

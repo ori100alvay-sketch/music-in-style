@@ -148,6 +148,13 @@ html a.lk,html .lk{min-height:24px}
   html #song .sh{gap:8px;padding-block:4px 6px}
   #mbRow{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;flex:1 1 100%;min-width:0;margin-inline:-16px;padding-inline:16px;-webkit-overflow-scrolling:touch}
   #mbRow::-webkit-scrollbar{display:none}
+  /* 30.12: the sliding row hides buttons past the edge of the screen. A round arrow button sits over the end edge while more buttons wait behind it (a tap slides the row), and the start edge fades once the row has slid */
+  html[dir=rtl] #mbRow.mS{-webkit-mask-image:linear-gradient(to left,transparent 0,#000 28px);mask-image:linear-gradient(to left,transparent 0,#000 28px)}
+  html[dir=ltr] #mbRow.mS{-webkit-mask-image:linear-gradient(to right,transparent 0,#000 28px);mask-image:linear-gradient(to right,transparent 0,#000 28px)}
+  html body #song #mbMo{position:absolute;z-index:3;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;margin:0;border-radius:50%;display:grid;place-items:center;background:var(--bg);box-shadow:0 0 0 .5px var(--line) inset,0 0 14px 10px var(--bg)}
+  html body #song #mbMo[hidden]{display:none}
+  #mbMo svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  html[dir=ltr] #mbMo svg{transform:scaleX(-1)}
   html body #song #mbRow>.btn,html body #song #mbRow .tabs .btn{flex:none;min-height:44px;margin:0;padding:8px 14px;white-space:nowrap;width:auto}
   html body #song #mbRow .tabs{display:flex;flex:none;flex-wrap:nowrap;gap:8px;margin:0;padding:0;overflow:visible;width:auto}
   html #song .sh>.shc{flex:1 1 100%}

@@ -3,11 +3,13 @@
    צלילי הכלים (snd) נשמרים בפעם הראשונה שהם נטענים, ומתעדכנים ברקע.
    רק קבצי האתר עצמו עוברים כאן. כל בקשה אחרת עוברת לרשת בלי שינוי. */
 const SC=self.registration.scope,C='hk-off:'+SC;
-const CORE=['index.html','app.js','app.css','songs.js','free2.js','catalog.js','i18n.js','cx.js','pshift.js','sep/gp.js','sep/pack.js','sep/notes.js','sep/notes.bin','studio.js','studio.css','show.js','show.css','phone.js','ui.css'];
+const CORE=['index.html','app.js','app.css','songs.js','free2.js','catalog.js','i18n.js','cx.js','pshift.js','sep/gp.js','sep/pack.js','sep/notes.js','sep/notes.txt','sep/gz.js','studio.js','studio.css','show.js','show.css','phone.js','names.js','ui.css'];
 const N=(p,n)=>Array.from({length:n},(_,i)=>p+i+'.mp3');
 const SND=[...N('snd/piano/',17),...N('snd/steel/',9),...N('snd/nylon/',9),...N('snd/bass/',9),...N('snd/strings/',13),...N('snd/voice/',7),...'cdfhkors'.split('').map(k=>'snd/drums/'+k+'.mp3'),'snd/LICENSE.md'];
 const rel=u=>{if(!u.href.startsWith(SC))return null;return u.pathname.slice(new URL(SC).pathname.length)};
-const ours=r=>r===''||CORE.includes(r)||SND.includes(r);
+/* the engines and the separation code are kept the first time they are used (not on install: about 56MB before the network's own compression), so they also work offline */
+const LAZY=['sep/sep.js','sep/ff.js','sep/ort.js','sep/ortj.js','sep/ort.wasm','sep/ffc.js','sep/ffc.wasm'];
+const ours=r=>r===''||CORE.includes(r)||SND.includes(r)||LAZY.includes(r);
 async function put(c,path){try{const r=await fetch(new URL(path,SC),{cache:'no-cache'});if(r.ok){await c.put(new URL(path,SC).href,r);return true}}catch{}return false}
 
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>Promise.all(CORE.map(p=>put(c,p))).then(()=>put(c,''))).catch(()=>{}))});

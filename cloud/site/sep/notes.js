@@ -1,5 +1,5 @@
 /* Music in Style: every instrument channel to notes, inside the browser. Runs as a Web Worker.
-   Pitched channels go through Basic Pitch (Spotify, Apache-2.0; ICASSP 2022 model, notes.bin), one channel at a time, and the note decoding
+   Pitched channels go through Basic Pitch (Spotify, Apache-2.0; ICASSP 2022 model, notes.txt), one channel at a time, and the note decoding
    below follows the original basic_pitch/note_creation.py. Drums are read separately, from sudden energy in three frequency bands.
    Beats, bars, key and chords come from cx.js. Nothing leaves the device.
 
@@ -97,12 +97,17 @@
   let S = null, lib = null;
   async function session() {
     if (S) return S;
-    try { importScripts(ORT + 'ort.min.js'); lib = self.ort; } catch (e) { throw Object.assign(new Error('runtime'), { code: 'runtime' }); }
+    /* onnxruntime-web: the site's own copy (ort.js, ortj.js, ort.wasm), so it works offline; jsDelivr only as a fallback */
+    let mjs = ORT + 'ort-wasm-simd-threaded.jsep.mjs';
+    if (!self.ort) { try { importScripts(base + 'ort.js'); } catch (e) { } }
+    if (self.ort) { try { await import(base + 'ortj.js'); mjs = base + 'ortj.js'; } catch (e) { } }
+    else { try { importScripts(ORT + 'ort.min.js'); } catch (e) { } }
+    lib = self.ort; if (!lib) throw Object.assign(new Error('runtime'), { code: 'runtime' });
     lib.env.wasm.numThreads = 1; lib.env.wasm.proxy = false; try { lib.env.logLevel = 'error'; } catch (e) { }
-    lib.env.wasm.wasmPaths = { mjs: ORT + 'ort-wasm-simd-threaded.jsep.mjs' };
-    try { importScripts(base + 'gz.js'); lib.env.wasm.wasmBinary = await self.MSwasm(base + 'ort.bin'); } catch (e) { throw Object.assign(new Error('runtime'), { code: 'runtime' }); }
-    let b; try { const r = await fetch(base + 'notes.bin'); if (!r.ok) throw 0; b = await r.arrayBuffer(); } catch (e) { throw Object.assign(new Error('download'), { code: 'download' }); }
-    return S = await lib.InferenceSession.create(new Uint8Array(b), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+    lib.env.wasm.wasmPaths = { mjs };
+    try { importScripts(base + 'gz.js'); lib.env.wasm.wasmBinary = await self.MSwasm(base + 'ort.wasm'); } catch (e) { throw Object.assign(new Error('runtime'), { code: 'runtime' }); }
+    const b = await self.MStext(base + 'notes.txt', 230444);
+    return S = await lib.InferenceSession.create(b, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
   }
   async function pitched(x, o, say) {
     const s = await session(), W = Math.ceil((x.length + EDGE * HOP) / STEP), T = W * KEEP, fr = new Float32Array(T * 88), on = new Float32Array(T * 88), buf = new Float32Array(WIN);

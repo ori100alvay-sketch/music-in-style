@@ -16,7 +16,7 @@
   /* model output order, and the app's names for them (the app calls "the rest" strings) */
   const SRC = ['drums', 'bass', 'other', 'vocals', 'guitar', 'piano'];
   const OUT_CH = ['vocals', 'guitar', 'piano', 'bass', 'drums', 'strings'], PURE = [3, 4, 5, 1, 0]; /* the last one is made from what is left */
-  const MODEL = { parts: ['h3.bin', 'h4.bin'], bytes: 59916173, key: 'htdemucs6-h-2' }, OLD = ['htdemucs-h-1', 'htdemucs6-h-1'];
+  const PART = 6000000, MODEL = { parts: 10, bytes: 59916173, key: 'htdemucs6-h-2' }, OLD = ['htdemucs-h-1', 'htdemucs6-h-1', 'htdemucs6-h-2:0', 'htdemucs6-h-2:1']; /* files m0.txt .. m9.txt */
 
   /* ---------- FFT (radix 2, tables made once) ---------- */
   const N = NFFT, LOG = 12, REV = new Uint16Array(N), COS = new Float64Array(N / 2), SIN = new Float64Array(N / 2);
@@ -103,32 +103,38 @@
       };
     });
   }
+  /* The model comes in ten parts (m0.txt .. m9.txt, base64 text, see gz.js). Each part is kept on the device as soon as it is complete,
+     so a phone connection that drops in the middle of 60MB costs only the part it was in. */
   async function modelBytes(say) {
     try { const hit = await idb('readonly', s => s.get(MODEL.key)); if (hit && hit.byteLength === MODEL.bytes) return new Uint8Array(hit); } catch (e) { }
-    const buf = new Uint8Array(MODEL.bytes); let got = 0;
-    for (const p of MODEL.parts) {
-      let r; try { r = await fetch(base + p); } catch (e) { }
-      if (!r || !r.ok) throw Object.assign(new Error('download'), { code: 'download' });
-      const rd = r.body && r.body.getReader ? r.body.getReader() : null;
-      if (rd) { for (; ;) { const { done, value } = await rd.read(); if (done) break; if (got + value.length > MODEL.bytes) throw Object.assign(new Error('size'), { code: 'download' }); buf.set(value, got); got += value.length; say(got / MODEL.bytes); } }
-      else { const a = new Uint8Array(await r.arrayBuffer()); buf.set(a, got); got += a.length; say(got / MODEL.bytes); }
+    const buf = new Uint8Array(MODEL.bytes), pk = i => MODEL.key + ':p' + i;
+    for (let i = 0; i < MODEL.parts; i++) {
+      const at = i * PART, size = Math.min(PART, MODEL.bytes - at);
+      let b = null; try { const kept = await idb('readonly', s => s.get(pk(i))); if (kept && kept.byteLength === size) b = new Uint8Array(kept); } catch (e) { }
+      if (!b) { b = await self.MStext(base + 'm' + i + '.txt', size, x => say((at + x * size) / MODEL.bytes)); if (i < MODEL.parts - 1) { try { await idb('readwrite', s => s.put(b.buffer, pk(i))); } catch (e) { } } }
+      buf.set(b, at); say((at + size) / MODEL.bytes);
     }
-    if (got !== MODEL.bytes) throw Object.assign(new Error('size'), { code: 'download' });
-    try { await idb('readwrite', s => { OLD.forEach(k => s.delete(k)); return s.put(buf.buffer, MODEL.key); }); } catch (e) { }
+    try { await idb('readwrite', s => { OLD.forEach(k => s.delete(k)); for (let i = 0; i < MODEL.parts; i++) s.delete(pk(i)); return s.put(buf.buffer, MODEL.key); }); } catch (e) { }
     return buf;
   }
-  /* onnxruntime-web: the scripts come from the jsDelivr npm CDN (allowed for the page's scripts), the .wasm binary
-     from this site, because the page may fetch only its own files. */
+  /* onnxruntime-web 1.23.0: the scripts (ort.js = ort.min.js, ortj.js = ort-wasm-simd-threaded.jsep.mjs) and the .wasm binary are
+     files of this site, so the separation works without any other server and offline. The jsDelivr npm CDN is only a fallback
+     for the scripts if the site's own copies can't be read. */
   let ORT_CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.0/dist/';
-  let ortLib = null, sess = null, sessEp = '';
+  self.MSort = self.MSort || (async (b, cdn) => { /* loads ort into self.ort, returns the URL of its .mjs part */
+    if (!self.ort) { try { importScripts(b + 'ort.js'); } catch (e) { } }
+    if (!self.ort) { importScripts(cdn + 'ort.min.js'); return cdn + 'ort-wasm-simd-threaded.jsep.mjs'; }
+    try { await import(b + 'ortj.js'); return b + 'ortj.js'; } catch (e) { return cdn + 'ort-wasm-simd-threaded.jsep.mjs'; }
+  });
+  let ORT_LOCAL = '', ortLib = null, sess = null, sessEp = '';
   async function session(say, avoidGpu) {
     if (sess && !(avoidGpu && sessEp === 'webgpu')) return sess;
     if (!ortLib) {
-      try { importScripts(ORT_CDN + 'ort.min.js'); } catch (e) { throw Object.assign(new Error('runtime'), { code: 'runtime' }); }
+      let mjs; try { mjs = await self.MSort(ORT_LOCAL || base, ORT_CDN); } catch (e) { throw Object.assign(new Error('runtime'), { code: 'runtime' }); }
       ortLib = self.ort;
       if (!ortLib) throw Object.assign(new Error('runtime'), { code: 'runtime' });
-      ortLib.env.wasm.wasmPaths = { mjs: ORT_CDN + 'ort-wasm-simd-threaded.jsep.mjs' };
-      try { importScripts(base + 'gz.js'); ortLib.env.wasm.wasmBinary = await self.MSwasm(base + 'ort.bin'); } catch (e) { ortLib = null; throw Object.assign(new Error('runtime'), { code: 'runtime' }); }
+      ortLib.env.wasm.wasmPaths = { mjs };
+      try { importScripts(base + 'gz.js'); ortLib.env.wasm.wasmBinary = await self.MSwasm(base + 'ort.wasm'); } catch (e) { ortLib = null; throw Object.assign(new Error('runtime'), { code: 'runtime' }); }
       ortLib.env.wasm.numThreads = 1; ortLib.env.wasm.proxy = false;
       try { ortLib.env.logLevel = 'error'; } catch (e) { }
     }
@@ -213,6 +219,7 @@
       const m = ev.data || {};
       if (m.t !== 'run' || busy) return;
       if (typeof m.ort === 'string' && /^https?:\/\/localhost(:\d+)?\//.test(m.ort)) ORT_CDN = m.ort; /* local tests only */
+      if (m.noLocalOrt === true && /^(localhost|127\.0\.0\.1)$/.test(self.location.hostname)) ORT_LOCAL = 'http://127.0.0.1:1/'; /* local tests only: check the CDN fallback */
       busy = true;
       try {
         let lastP = -1;

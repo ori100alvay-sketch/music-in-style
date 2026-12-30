@@ -1,12 +1,12 @@
 /* Music in Style: פענוח גיבוי לקבצים שהדפדפן לא קורא בעצמו (למשל הקלטות וואטסאפ, Opus, סרטונים מסוימים, WAV של 24 ביט).
-   רץ ב-Web Worker עם ffmpeg.wasm (@ffmpeg/core 0.12.10, חד-תהליכי). ה-JS נטען מ-jsDelivr, וה-wasm (כ-10MB, דחוס) הוא קובץ של האתר עצמו,
-   כי האתר יכול להוריד רק את הקבצים שלו. נטען רק כשצריך, ונשמר במטמון של הדפדפן.
+   רץ ב-Web Worker עם ffmpeg.wasm (@ffmpeg/core 0.12.10, חד-תהליכי). גם ה-JS (ffc.js = ffmpeg-core.js) וגם ה-wasm (ffc.wasm) הם קבצים של האתר עצמו,
+   כי האתר יכול להוריד רק את הקבצים שלו. jsDelivr משמש רק גיבוי אם ffc.js לא נקרא. נטען רק כשצריך, ונשמר במטמון של הדפדפן.
    הודעה: {t:'run', buf:ArrayBuffer, sr} -> {t:'done', pcm:Float32Array interleaved stereo, sr} או {t:'err', msg} */
 const CDN='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/';
 let core=null;
 async function load(cdn){if(core)return core;
- importScripts((cdn||CDN)+'ffmpeg-core.js');
- importScripts('gz.js');const wasmBinary=await self.MSwasm('ff.bin');
+ if(cdn)importScripts(cdn+'ffmpeg-core.js');else{try{importScripts('ffc.js')}catch{}if(typeof self.createFFmpegCore!=='function')importScripts(CDN+'ffmpeg-core.js')}
+ importScripts('gz.js');const wasmBinary=await self.MSwasm('ffc.wasm');
  core=await self.createFFmpegCore({wasmBinary,locateFile:p=>p});return core}
 self.onmessage=async e=>{const m=e.data||{};if(m.t!=='run')return;
  try{const loc=new URL(self.location.href);const c=await load(m.cdn&&/^(localhost|127\.0\.0\.1)$/.test(loc.hostname)?m.cdn:null);
