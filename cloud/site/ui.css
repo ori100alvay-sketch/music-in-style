@@ -178,3 +178,10 @@ html a.lk,html .lk{min-height:24px}
 #rndB{position:relative;font:inherit;font-size:13px;line-height:1.2;color:var(--ac2);background:none;border:1px solid var(--line2);border-radius:12px;padding:3px 12px;cursor:pointer}
 #rndB::after{content:'';position:absolute;inset:-10px -8px}
 #rndB[hidden]{display:none}
+/* סולם ההקלטה המקורית */
+#recKd{font-size:14px;line-height:1.55;color:var(--soft);font-weight:300;padding:9px 12px;border:1px solid var(--line);border-radius:14px}
+#recKd bdi{color:var(--ch);font-weight:500}
+#recKd .btn{display:flex;width:100%;justify-content:center;align-items:center;text-align:center;margin:9px 0 0}
+#recKd .kdT{display:block;margin-top:6px}
+#recKd .kdA{display:block}
+#recKd .kdA:not(:first-child){margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}

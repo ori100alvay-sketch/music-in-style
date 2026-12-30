@@ -5,7 +5,8 @@
    The spectrogram code around the model follows demucs-js by Kevin Gibbons (MIT), with the inverse STFT length
    fixed (the original read past the end of each row). Model runtime: onnxruntime-web 1.23.0 (MIT). See LICENSE.txt.
 
-   Message in:  {t:'run', L:Int16Array, R:Int16Array}   (44.1 kHz stereo, transferred)
+   Message in:  {t:'run', L:Int16Array, R:Int16Array, from?, gpu?}   (44.1 kHz stereo, transferred; from: first chunk, for a second worker)
+                {t:'half', n}   (while running: stop at the middle of the song; answered with {t:'lim', k})
    Messages out: {t:'p', x:0..1, phase}   {t:'ep', ep}   {t:'blk', s:[Int16Array]}   {t:'done', ch:[...], n, ep}   {t:'err', msg, code}
    Each blk is the next stretch of the song: one interleaved stereo array per instrument, in the order of ch. The page writes it to the
    device at once, so a whole separated song is never held in memory. */
@@ -143,8 +144,8 @@
     let last;
     for (const ep of eps) {
       try {
-        if (sess) { try { await sess.release(); } catch (e) { } sess = null; }
-        sess = await ortLib.InferenceSession.create(bytes, { executionProviders: [ep], enableCpuMemArena: false, enableMemPattern: false,
+        if (sess) { try { await Promise.race([sess.release(), new Promise(r => setTimeout(r, 4000))]); } catch (e) { } sess = null; }
+        sess = await ortLib.InferenceSession.create(bytes, { executionProviders: [ep], enableCpuMemArena: false, enableMemPattern: false, logSeverityLevel: 3 /* no warnings in the console */,
           graphOptimizationLevel: ep === 'wasm' ? 'disabled' : 'all' /* on the CPU: no second, widened copy of the weights */ });
         sessEp = ep; return sess;
       } catch (e) { last = e; sess = null; }
@@ -169,27 +170,34 @@
     return out;
   }
 
-  async function separate(L, R, say) {
-    const n = L.length;
+  /* LIM: the chunk this worker stops before (the page can lower it once, to give the second half of the song to a second worker) */
+  let LIM = Infinity, AT = 0;
+  async function separate(L, R, say, from, gpuOk) {
+    const n = L.length, K0 = from || 0;
     /* normalise like demucs (whole-song mean and spread of the mono mix) */
     let mu = 0, sq = 0; for (let i = 0; i < n; i++) { const v = (L[i] + R[i]) / 65536; mu += v; sq += v * v; }
     mu /= n || 1; const sd = Math.sqrt(Math.max(1e-10, sq / (n || 1) - mu * mu));
     const g = 1 / (sd + 1e-8);
 
-    let s = await session(x => say(0.3 * x, 'model'));
+    let s = await session(x => say(0.3 * x, 'model'), gpuOk === false);
     say(0.3, 'start'); post({ t: 'ep', ep: sessEp });
 
     const W = new Float32Array(SEG); for (let i = 0; i < SEG; i++) W[i] = i <= SEG / 2 ? i + 1 : SEG - i;
     let mx = 0; for (let i = 0; i < SEG; i++) mx = Math.max(mx, W[i]); for (let i = 0; i < SEG; i++) W[i] /= mx;
     const acc = PURE.map(() => [new Float32Array(SEG), new Float32Array(SEG)]), wsum = new Float32Array(SEG);
     const total = Math.ceil(n / STRIDE), cL = new Float32Array(SEG), cR = new Float32Array(SEG);
-    let j = 0;
-    for (let k = 0, off = 0; off < n; k++, off += STRIDE) {
+    /* a worker that starts in the middle (from > 0) first runs the chunk before its own, only so that the overlap of its first chunk is
+       complete, and throws that stretch away: so the two halves join into exactly the same result as one worker */
+    let j = K0 * STRIDE;
+    for (let k = K0, off = K0 * STRIDE; off < n && k < LIM; k++, off += STRIDE) {
+      AT = k;
+      if (k > K0) await new Promise(r => setTimeout(r, 0)); /* lets a {t:'half'} message from the page in between chunks */
       const len = Math.min(SEG, n - off), delta = SEG - len, start = off - Math.floor(delta / 2);
       cL.fill(0); cR.fill(0);
       for (let i = 0; i < SEG; i++) { const p = start + i; if (p >= 0 && p < n) { cL[i] = (L[p] / 32768 - mu) * g; cR[i] = (R[p] / 32768 - mu) * g; } }
       let y;
-      try { y = await step(s, cL, cR); }
+      /* a GPU that hangs never answers: after a minute and a half the chunk goes to the CPU */
+      try { y = sessEp === 'webgpu' ? await Promise.race([step(s, cL, cR), new Promise((r, no) => setTimeout(() => no(new Error('gpu')), 90000))]) : await step(s, cL, cR); }
       catch (e) { if (sessEp === 'webgpu') { s = await session(() => { }, true); post({ t: 'ep', ep: sessEp }); y = await step(s, cL, cR); } else throw e; }
       /* a GPU that returns NaN: start the chunk again on the CPU */
       if (sessEp === 'webgpu' && !Number.isFinite(y[0][0][len >> 1] + y[3][1][len >> 2])) { s = await session(() => { }, true); post({ t: 'ep', ep: sessEp }); y = await step(s, cL, cR); }
@@ -198,17 +206,17 @@
       for (let t = 0; t < len; t++) wsum[t] += W[t];
       /* everything before the next chunk is final: send it out. "The rest" is the song itself minus the other instruments, so nothing
          gets lost: all the channels together are exactly the original recording */
-      const last = off + STRIDE >= n, fin = last ? n : off + STRIDE, m = fin - j, out = OUT_CH.map(() => new Int16Array(m * 2)), cut = v => v > 32767 ? 32767 : v < -32768 ? -32768 : Math.round(v);
+      const end = off + STRIDE >= n, last = end || k + 1 >= LIM, fin = end ? n : off + STRIDE, m = fin - j, out = OUT_CH.map(() => new Int16Array(m * 2)), cut = v => v > 32767 ? 32767 : v < -32768 ? -32768 : Math.round(v);
       for (let i = 0; i < m; i++) {
         const p = j + i, r = p - off, w = 32768 * sd / (wsum[r] || 1); let rl = L[p], rr = R[p];
         for (let c = 0; c < PURE.length; c++) { const l = cut(acc[c][0][r] * w), q = cut(acc[c][1][r] * w); out[c][2 * i] = l; out[c][2 * i + 1] = q; rl -= l; rr -= q; }
         out[PURE.length][2 * i] = cut(rl); out[PURE.length][2 * i + 1] = cut(rr);
       }
-      post({ t: 'blk', s: out }, out.map(x => x.buffer)); j = fin;
+      if (!(from && k === K0)) post({ t: 'blk', s: out }, out.map(x => x.buffer)); j = fin;
       if (!last) { for (const A of acc.flat()) { A.copyWithin(0, STRIDE); A.fill(0, SEG - STRIDE); } wsum.copyWithin(0, STRIDE); wsum.fill(0, SEG - STRIDE); }
-      say(0.3 + 0.7 * (k + 1) / total, 'run');
+      const of = Math.min(LIM, total) - K0; say(0.3 + 0.7 * (k + 1 - K0) / of, 'run', k + 1 - K0 - (from ? 1 : 0), total);
     }
-    return { n };
+    return { n, j };
   }
 
   function post(m, tr) { try { self.postMessage(m, tr || []); } catch (e) { } }
@@ -217,15 +225,18 @@
     let busy = false;
     self.onmessage = async ev => {
       const m = ev.data || {};
+      /* {t:'half'}: stop at the middle of the song and say where, so a second worker can take the rest ({t:'lim', k}, k = 0: too late) */
+      if (m.t === 'half') { const total = Math.ceil((m.n || 0) / STRIDE), k = Math.ceil(total / 2); if (busy && LIM === Infinity && AT + 2 < k && k < total) { LIM = k; post({ t: 'lim', k }); } else post({ t: 'lim', k: 0 }); return; }
       if (m.t !== 'run' || busy) return;
       if (typeof m.ort === 'string' && /^https?:\/\/localhost(:\d+)?\//.test(m.ort)) ORT_CDN = m.ort; /* local tests only */
       if (m.noLocalOrt === true && /^(localhost|127\.0\.0\.1)$/.test(self.location.hostname)) ORT_LOCAL = 'http://127.0.0.1:1/'; /* local tests only: check the CDN fallback */
       busy = true;
       try {
         let lastP = -1;
-        const say = (x, phase) => { const q = Math.round(x * 1000); if (q !== lastP) { lastP = q; post({ t: 'p', x, phase }); } };
-        const r = await separate(m.L, m.R || m.L.slice(), say);
-        post({ t: 'done', ch: OUT_CH, n: r.n, ep: sessEp });
+        const say = (x, phase, c, T) => { const q = Math.round(x * 1000); if (q !== lastP || c !== undefined) { lastP = q; post({ t: 'p', x, phase, c, T }); } };
+        LIM = Infinity; AT = 0;
+        const r = await separate(m.L, m.R || m.L.slice(), say, m.from > 0 ? m.from : 0, m.gpu);
+        post({ t: 'done', ch: OUT_CH, n: r.n, j: r.j, ep: sessEp });
       } catch (e) {
         post({ t: 'err', code: (e && e.code) || 'error', msg: String(e && e.message || e) });
       } finally { busy = false; }

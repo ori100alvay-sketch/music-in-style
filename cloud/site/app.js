@@ -360,7 +360,9 @@ const P={song:DEMO[0],tr:0,easy:false,lv:3,speed:1,beat0:0,t0:0,i:0,on:false,loo
 const set=load('set',{});
 let prof=load('prof',null);const PF=Object.assign({inst:'guitar',level:'בינוני',lat:0,wake:true,lefty:false,count:true},prof||{});const savePf=()=>{prof=PF;save('prof',PF)};const hcOn=()=>typeof PF.hc==='boolean'?PF.hc:(()=>{try{return matchMedia('(prefers-contrast: more)').matches}catch{return false}})();const hcApply=()=>document.documentElement.classList.toggle('hc',hcOn());hcApply();try{matchMedia('(prefers-contrast: more)').addEventListener('change',()=>{hcApply();if(!$('#profile').hidden)prf()})}catch{}
 P.lv=[1,2,3,4].includes(load('lv',0))?load('lv',0):PF.level==='מתחיל'?2:3;P.easy=P.lv<3;if(P.lv!==3)P.b=build(P.song,0,P.lv);
-let wl=null;const wake=on=>{try{if(on&&PF.wake&&navigator.wakeLock&&!wl)navigator.wakeLock.request('screen').then(w=>{wl=w;w.onrelease=()=>{wl=null}},()=>{});else if(!on&&wl){wl.release();wl=null}}catch{}};
+/* 30.12: the browser lets go of the screen lock whenever the page is hidden (another app, a notification, the side button), and it was never asked again:
+   after one glance away the phone could go dark in the middle of a song on stage. wlOn remembers that the screen should stay on, and coming back asks again */
+let wl=null,wlOn=false;document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&wlOn&&!wl)wake(1)});const wake=on=>{wlOn=!!on;try{if(on&&PF.wake&&navigator.wakeLock&&!wl)navigator.wakeLock.request('screen').then(w=>{wl=w;w.onrelease=()=>{wl=null}},()=>{});else if(!on&&wl){wl.release();wl=null}}catch{}};
 const remember=()=>{if(P.song&&!TMP[P.song.id])save('last',{id:P.song.id,beat:P.beat0||0,m:P.mode})};
 function countIn(t,n){const cs=P.b.CS;P.ci=[t,n,cs];for(let k=0;k<n;k++){const o=ac.createOscillator(),g=ac.createGain(),T=t+k*cs/bps();o.frequency.value=k?1100:1600;g.gain.setValueAtTime(.45,T);g.gain.exponentialRampToValueAtTime(.001,T+.06);o.connect(g).connect(master);reg(o,T,T+.07)}}P.mode=load('mode','c');P.lm='c';const scr={on:false,v:load('scr',1),p:0};let zoom=load('zoom',1);
 const bps=()=>qpm(P.song)*P.speed/60,beat=()=>orig()?bAt(el.currentTime):P.on?(ac.currentTime<P.t0?(rPv()?P.pv.b+(ac.currentTime-P.pv.t0)*bps():P.beat0):Math.max(P.loop?P.loop[0]:0,P.beat0+(ac.currentTime-P.t0)*bps())):P.beat0;
@@ -388,7 +390,7 @@ function tick(){if(!P.on)return;hdT=performance.now();if(orig())return rtick();c
 setInterval(tick,30);
 ['visibilitychange','pageshow','focus','pointerdown'].forEach(k=>addEventListener(k,()=>{if(ac&&ac.state!=='running'&&ac.state!=='closed'&&(P.on||k==='pointerdown'))ac.resume().catch(()=>{})},{passive:true,capture:true}));
 function play(){if(rh&&!rh.nav){rh.run=true;return rhPlay()}audio();if(!P.b.bars.length){toast('אין עדיין אקורדים לנגן');return}if(orig())return rplay();if(ogNeed())return ogAsk();if(!sReady)return sGate();if(sFail)for(const e of P.b.ev)if(e.s==='guitar')tone('g',e.m);else if(e.s==='piano')tone('p',e.m);if(afT)afStop();P.rX=0;if(P.beat0>=P.b.total){P.beat0=0;P.rI=1}if(P.beat0<1&&!TMP[P.song.id]){plays[P.song.id]=(plays[P.song.id]||0)+1;save('plays',plays)}P.i=idx(P.beat0);const ci=PF.count&&!lw?P.b.CN:0;P.t0=ac.currentTime+.08+ci*P.b.CS/bps();if(ci)countIn(ac.currentTime+.08,ci);P.on=true;P.held=false;ui();raf();wake(1);remember()}
-function pause(){afStop();if(rh)rh.run=false;P.ld=0;{const k=rNow();P.beat0=Math.min(beat(),P.b.total);P.rI=k}P.on=false;el.pause();kill();ui();wake(0);remember();$('#cnt').hidden=true}
+function pause(){afStop();P.lh=null;if(P.fd){P.fd=0;auFade(1)}if(rh)rh.run=false;P.ld=0;{const k=rNow();P.beat0=Math.min(beat(),P.b.total);P.rI=k}P.on=false;el.pause();kill();ui();wake(0);remember();$('#cnt').hidden=true}
 const toggle=()=>{if(P.mode==='c'&&!$('#song').hidden){scr.on=!scr.on;scr.p=$('#sheet').scrollTop;ui();return}P.on?pause():play()};
 function seek(b){b=Math.max(0,Math.min(b,P.b.total-.01));hdSeek(b);if(P.loop&&(b<P.loop[0]||b>=P.loop[1]))P.loop=null;P.held=false;if(orig()){el.currentTime=tOf(b);P.wl=lineAt(b);ui();paint();return}if(P.on){kill();P.beat0=b;P.t0=ac.currentTime+.05;P.i=idx(b)}else P.beat0=b;ui();paint()}
 function speed(v){if(P.on&&!orig()){P.beat0=beat();P.t0=ac.currentTime+.03;kill();P.speed=Math.max(.5,Math.min(1.25,+v.toFixed(2)));P.i=idx(P.beat0);ui();keep();return}if(P.on){P.beat0=beat();P.t0=ac.currentTime}P.speed=Math.max(.5,Math.min(1.25,+v.toFixed(2)));ui();keep()}
@@ -408,7 +410,7 @@ function withWords(s){const w=s&&s.prot&&WD[s.id];if(!w)return s;if(/\[[A-G]/.te
   out.push(overlay(x.replace(/[\[\]]/g,'').split(/\s+/),pend||cur.l[cur.i++%cur.l.length]));pend=null}
  if(pend)out.push(pend.map(c=>'['+c+']').join(''));return{...s,text:(/:$/.test(out[0]||'')?'':'מילים:\n')+out.join('\n'),own:1}}
 function wdOpen(){$('#wdT').value=WD[P.song.id]||'';$('#wdX').hidden=!WD[P.song.id];$('#wdD').showModal()}
-const wdSave=t=>{const id=P.song.id;if(t.trim())WD[id]=t.trim();else delete WD[id];save('words',WD);if(RC[id]?.a?.length){RC[id].a=[];save('rec',RC);toast('המילים השתנו, צריך לסנכרן מחדש את ההקלטה')}$('#wdD').close();route()};
+const wdSave=t=>{const id=P.song.id;if(t.trim())WD[id]=t.trim();else delete WD[id];save('words',WD);if(RC[id]?.a?.length||RC[id]?.as){const au=RC[id].as&&!RC[id].as.m;RC[id].a=[];delete RC[id].as;save('rec',RC);toast(au?'המילים השתנו, ולכן השורות יסונכרנו מחדש להקלטה':'המילים השתנו, צריך לסנכרן מחדש את ההקלטה')}$('#wdD').close();route()};
 $('#wdS').onclick=()=>wdSave($('#wdT').value);$('#wdX').onclick=()=>wdSave('');$('#wdQ').onclick=()=>$('#wdD').close();$('#shQ').onclick=()=>$('#shD').close();$('#vhQ').onclick=()=>$('#vhD').close();
 
 /* ---------- own recording instead of the synth band ----------
@@ -424,16 +426,16 @@ const BE={pcm:null,rd:null,C:0,R:0,n:0,ready:null,live:[],off:0,st:0,at:0,next:0
  node(){if(!this.out){audio();this.out=ac.createGain()}return this.out},
  get duration(){return this.buf?this.n/this.R:NaN},
  get currentTime(){if(this.paused||!this.tm)return this.off;if(this.hp&&ac.currentTime>=this.hp.T){this.off=this.hp.to;this.st=this.hp.T;this.hp=null}return Math.min(this.duration||0,this.off+Math.max(0,ac.currentTime-this.st)*this.rate)},
- set currentTime(v){v=Math.max(0,Math.min(+v||0,this.buf?this.duration:+v||0));const was=!this.paused&&this.tm;if(was)this._stop();this.off=v;if(was)this._start()},
+ set currentTime(v){v=Math.max(0,Math.min(+v||0,this.buf?this.duration:+v||0));const was=!this.paused&&this.tm;if(was)this._stop(1);this.off=v;if(was)this._start()},
  _part(i){const got=this.mem.get(i);if(got)return got;const F=this.R*2,V=Math.round(this.R*.008),a=i*F,z=Math.min(this.n,a+F+V),C=this.C,R=this.R,n=this.n,k=this.lk;
   const make=d=>{const N=z-a,B=ac.createBuffer(C,N,R);for(let c=0;c<C;c++){const o=B.getChannelData(c);for(let p=0,q=c;p<N;p++,q+=C)o[p]=d[q]/32768;if(i)for(let p=0;p<V&&p<N;p++)o[p]*=p/V;if(z<n)for(let p=0;p<V;p++)o[N-V+p]*=1-p/V}
    if(k===this.lk){this.mem.set(i,B);if(this.mem.size>5)this.mem.delete(this.mem.keys().next().value)}return B};
   return this.pcm?make(this.pcm.subarray(a*C,z*C)):this.rd(a,z).then(make)},
  _start(){const t=++this.tok;this.st=1e12;this.off=Math.min(this.off,Math.max(0,this.duration-.01));this.next=Math.floor(this.off*this.R/(this.R*2));this.tm=setInterval(()=>this._fill(t),250);this._fill(t)},
  async _fill(t){if(t!==this.tok||!this.buf||this.fl===t)return;this.fl=t;const last=Math.ceil(this.n/(this.R*2));
-  try{while(this.next<last&&(this.st===1e12||this.at<ac.currentTime+7)){let B=this._part(this.next);if(B.then)B=await B;if(t!==this.tok)return;const now=ac.currentTime,p=this.next*2;let skip=0;
-    if(this.st===1e12){this.st=this.at=Math.max(now+.05,this.sa||0);this.sa=0;skip=Math.max(0,this.off-p)}else if(this.at<now){this.st+=now+.03-this.at;this.at=now+.03}
-    const s=ac.createBufferSource();s.buffer=B;s.playbackRate.value=this.rate;const e=ac.createGain();s.connect(e).connect(this.node());s.eg=e;s.t0=this.at;s.onended=()=>{const k=this.live.indexOf(s);if(k>=0)this.live.splice(k,1);try{s.disconnect();e.disconnect()}catch{}};s.start(this.at,skip);this.live.push(s);
+  try{while(this.next<last&&(this.st===1e12||this.at<ac.currentTime+7)){let B=this._part(this.next);if(B.then)B=await B;if(t!==this.tok)return;const now=ac.currentTime,p=this.next*2;let skip=0,f0=0;
+    if(this.st===1e12){this.st=this.at=Math.max(now+.05,this.sa||0);this.sa=0;skip=Math.max(0,this.off-p);f0=skip>.001}else if(this.at<now){this.st+=now+.03-this.at;this.at=now+.03}
+    const s=ac.createBufferSource();s.buffer=B;s.playbackRate.value=this.rate;const e=ac.createGain();s.connect(e).connect(this.node());if(f0){e.gain.setValueAtTime(0,this.at);e.gain.linearRampToValueAtTime(1,this.at+.008)}s.eg=e;s.t0=this.at;s.onended=()=>{const k=this.live.indexOf(s);if(k>=0)this.live.splice(k,1);try{s.disconnect();e.disconnect()}catch{}};s.start(this.at,skip);this.live.push(s);
     this.next++;this.at+=(Math.min(2,this.duration-p)-skip)/this.rate}
    if(this.next>=last&&ac.currentTime>=this.at-.03){this._stop();this.off=this.duration;this.paused=true;if(this.onended)this.onended()}}
   catch(e){if(t===this.tok){this.pause();this.rd=null;this.ferr=stErr(e);rFail(this.ferr)}}finally{if(this.fl===t)this.fl=0}},
@@ -442,13 +444,15 @@ const BE={pcm:null,rd:null,C:0,R:0,n:0,ready:null,live:[],off:0,st:0,at:0,next:0
   const now=ac.currentTime,T=Math.max(now+.03,this.st+(from-this.off)/this.rate),X=.008;for(const s of[...this.live]){if(s.t0>=T-.001){try{s.stop()}catch{}}else{s.eg.gain.setValueAtTime(1,T);s.eg.gain.linearRampToValueAtTime(0,T+X);try{s.stop(T+X+.01)}catch{}}}
   const s=ac.createBufferSource(),e=ac.createGain(),k=to-i*2;s.buffer=B;s.playbackRate.value=this.rate;e.gain.setValueAtTime(0,T);e.gain.linearRampToValueAtTime(1,T+X);s.connect(e).connect(this.node());s.eg=e;s.t0=T;s.onended=()=>{const q=this.live.indexOf(s);if(q>=0)this.live.splice(q,1);try{s.disconnect();e.disconnect()}catch{}};s.start(T,k);this.live.push(s);
   this.hp={T,to};this.next=i+1;this.at=T+(Math.min(2,this.duration-i*2)-k)/this.rate;this._fill(t);return T},
- _stop(){const t=this.currentTime;this.hp=null;clearInterval(this.tm);this.tm=0;this.tok++;for(const s of this.live){try{s.stop()}catch{}try{s.disconnect()}catch{}}this.live=[];this.off=t},
+ /* f: עצירה רכה (השהיה, קפיצה, שינוי מהירות): כל מקטע שמתנגן יורד ל-0 ב-12 אלפיות שנייה במקום להיחתך באמצע הגל, כדי שלא יישמע קליק */
+ _stop(f){const t=this.currentTime;this.hp=null;clearInterval(this.tm);this.tm=0;this.tok++;const n=f&&ac&&ac.state==='running'?ac.currentTime:0;
+  for(const s of this.live){if(n&&s.eg){try{const g=s.eg.gain,v=s.t0>n?0:g.value;g.cancelScheduledValues(n);g.setValueAtTime(v,n);g.linearRampToValueAtTime(0,n+.012);s.stop(n+.02);continue}catch{}}try{s.stop()}catch{}try{s.disconnect()}catch{}}this.live=[];this.off=t},
  async play(){audio();try{if(ac.state!=='running')ac.resume().catch(()=>{})}catch{}if(!this.paused)return;this.paused=false;
   /* הטעינה כבר נכשלה קודם: לחיצה על נגן קוראת את הקובץ מחדש מהמכשיר וממשיכה מאותו מקום */
   if(!this.buf&&this.ferr&&this.again){const g=this.again,o=this.off,k=this.lk;let b;try{b=await g.read()}catch{}if(k!==this.lk||this.paused)return;if(b){g.load(b);this.again=g;this.off=o;this.paused=false}}
   const k=this.lk;try{await this.ready}catch{}if(k!==this.lk)return;if(!this.buf){this.paused=true;throw this.ferr||Error('stems')}if(this.paused||this.tm)return;if(this.off>=this.duration-.05)this.off=0;this._start()},
- pause(){if(this.tm)this._stop();this.paused=true},
- setRate(r){r=+r||1;if(r===this.rate)return;const was=!this.paused&&this.tm;if(was)this._stop();this.rate=r;if(was)this._start()},
+ pause(){if(this.tm)this._stop(1);this.paused=true},
+ setRate(r){r=+r||1;if(r===this.rate)return;const was=!this.paused&&this.tm;if(was)this._stop(1);this.rate=r;if(was)this._start()},
  drop(){this.pause();this.lk++;this.pcm=null;this.rd=null;this.og=null;this.mem.clear();this.ready=null;this.off=0;this.ferr=null;this.again=null},
  setPCM(d,C,R){this.pcm=d;this.C=C;this.R=R;this.n=Math.floor(d.length/C)},
  load(blob,id){this.drop();const k=this.lk;this.ready=(async()=>{try{const g=await stOpen(blob);await g.read(0,Math.min(g.n,g.R));if(k!==this.lk)return;this.C=g.C;this.R=g.R;this.n=g.n;this.rd=(a,z)=>g.read(a,z);if(id!=null)await this._og(g,id,k);if(rg){rg.map=0;rgain()}}catch(e){if(k===this.lk)this.ferr=stErr(e)}})()},
@@ -466,11 +470,15 @@ const BE={pcm:null,rd:null,C:0,R:0,n:0,ready:null,live:[],off:0,st:0,at:0,next:0
   this.rd=async(a,z)=>{const s0=Math.max(0,Math.floor(a*q)),s1=Math.min(ns,Math.ceil(z*q)+2),S=await g.read(s0,s1),m=s1-s0,o=new Int16Array((z-a)*C);
    for(let p=a,j=0;p<z;p++,j+=C){const x=p*q-s0,i=Math.floor(x),fr=x-i,i0=Math.min(m-1,Math.max(0,i))*Cs,i1=Math.min(m-1,Math.max(0,i+1))*Cs;for(let c=0;c<Cs;c++){const u=S[i0+c];o[j+c]=u+(S[i1+c]-u)*fr}o[j+Cs]=d[p*2];o[j+Cs+1]=d[p*2+1]}return o}}
   catch(e){console.warn('og',e)}}};
-let useB=false;try{if(localStorage.getItem('hk.test')==='1')window.__t=()=>({rg,el,ST,tape,BE,P,seek,speed,stm,useB,AU,WK,mix,gains})}catch{}
+let useB=false;const auPz={k:0,q:0},auUp=()=>{if(!rg)return;try{const g=rg.out.gain,n=ac.currentTime;g.cancelScheduledValues(n);g.setValueAtTime(rv,n)}catch{rg.out.gain.value=rv}};try{if(localStorage.getItem('hk.test')==='1')window.__t=()=>({rg,el,ST,tape,BE,P,seek,speed,stm,useB,AU,WK,mix,gains})}catch{}
 const el={get currentTime(){return useB?BE.currentTime:AU.currentTime},set currentTime(v){if(useB)BE.currentTime=v;else AU.currentTime=v},
- get duration(){return useB?BE.duration:AU.duration},get paused(){return useB?BE.paused:AU.paused},
+ get duration(){return useB?BE.duration:AU.duration},get paused(){return useB?BE.paused:AU.paused||!!auPz.q},
  get playbackRate(){return AU.playbackRate},set playbackRate(v){AU.playbackRate=v;BE.setRate(v);try{psSync()}catch{}},
- play(){return useB?BE.play():AU.play()},pause(){AU.pause();BE.pause()},
+ play(){auPz.k++;auPz.q=0;if(useB){auUp();return BE.play()}if(!rg||!AU.paused||!ac||ac.state!=='running'){auUp();return AU.play()}
+  /* המשך רך: הצליל מתחיל מ-0 ועולה ב-20 אלפיות שנייה מהרגע שהנגן באמת מתחיל לנגן */
+  const g=rg.out.gain,k=auPz.k;try{g.cancelScheduledValues(ac.currentTime);g.setValueAtTime(0,ac.currentTime)}catch{}return AU.play().then(()=>{if(k!==auPz.k)return;const n=ac.currentTime;try{g.cancelScheduledValues(n);g.setValueAtTime(0,n);g.linearRampToValueAtTime(rv,n+.02)}catch{auUp()}},e=>{auUp();throw e})},
+ /* השהיה רכה של השיר המלא דרך תגית audio: הצליל יורד ל-0 ב-25 אלפיות שנייה ורק אז הנגן נעצר, כדי שלא יישמע קליק */
+ pause(){BE.pause();const k=++auPz.k;if(!useB&&rg&&!AU.paused&&ac&&ac.state==='running'){auPz.q=1;auFade(0);setTimeout(()=>{if(k!==auPz.k)return;auPz.q=0;AU.pause();auUp()},35)}else{if(auPz.q){auPz.q=0;auUp()}AU.pause()}},
  get src(){return AU.src},set src(v){AU.src=v},removeAttribute(a){useB=false;BE.drop();AU.removeAttribute(a)},load(){AU.load()},
  get onended(){return AU.onended},set onended(f){AU.onended=f;BE.onended=f},preservesPitch:true,get error(){return AU.error}};const RC=load('rec',{}),ST=load('recst',{}),MEM={};let tape={id:null,ok:false},syn=null,rg=null,rv=1,vox=false;
 const idb=(m,f)=>new Promise((ok,no)=>{const r=indexedDB.open('hk-rec',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onerror=()=>no(r.error);r.onsuccess=()=>{const t=r.result.transaction('f',m),q=f(t.objectStore('f'));t.oncomplete=()=>{r.result.close();ok(q.result)};t.onerror=t.onabort=()=>{r.result.close();no(t.error)}}});
@@ -489,14 +497,20 @@ function stReader4(id,r){const{N,R,n,F,g}=r,C=N*2,kept=new Map();
  const part=async i=>{let d=kept.get(i);if(d)return d;const L=Math.min(F,n-i*F)*2,a=await idbAll(Array.from({length:N},(_,c)=>id+':s:'+g+':'+i+':'+c));d=a.map(x=>{if(!x)throw Error('part '+i);if(!x.byteLength)return null;const y=MSpack.unpack(x);if(y.length!==L)throw Error('part '+i);return y});kept.set(i,d);if(kept.size>2)kept.delete(kept.keys().next().value);return d};
  return{C,R,n,size:44+n*C*2,read:async(p,z)=>{const out=new Int16Array((z-p)*C);for(let i=Math.floor(p/F);i*F<z;i++){const d=await part(i),a=Math.max(p,i*F),b=Math.min(z,(i+1)*F);for(let c=0;c<N;c++){const x=d[c];if(!x)continue;for(let q=(a-i*F)*2,o=(a-p)*C+2*c,e=(b-i*F)*2;q<e;q+=2,o+=C){out[o]=x[q];out[o+1]=x[q+1]}}}return out}}}
 /* כותב הפרדה תוך כדי שהיא נוצרת. add(כלי, Int16 סטריאו) מוסיף לסוף של אותו כלי. הכלים הקודמים נמחקים רק אחרי שהחדשים נשמרו ונבדקו */
-function stWriter(id,N,R=44100){const F=R*2,g=Date.now().toString(36)+'p',buf=[],fill=Array(N).fill(0),part=Array(N).fill(0),len=Array(N).fill(0);
+/* go: {g,p} = המשך של כתיבה שנקטעה: p מקטעים של 2 שניות כבר שמורים במכשיר, והכתיבה ממשיכה אחריהם */
+function stWriter(id,N,R=44100,go){const F=R*2,g=go?go.g:Date.now().toString(36)+'p',P0=go?go.p:0,buf=[],fill=Array(N).fill(0),part=Array(N).fill(P0),len=Array(N).fill(P0*F);
  const put=async c=>{const d=buf[c].subarray(0,fill[c]);let m=0;for(let i=0;i<d.length;i++){const v=d[i]<0?-d[i]:d[i];if(v>m)m=v}const b=m<3?new ArrayBuffer(0):MSpack.pack(d);await idb('readwrite',s=>s.put(b,id+':s:'+g+':'+part[c]+':'+c));part[c]++;fill[c]=0};
- return{add:async(c,x)=>{buf[c]=buf[c]||new Int16Array(F*2);len[c]+=x.length/2;for(let p=0;p<x.length;){const k=Math.min(x.length-p,F*2-fill[c]);buf[c].set(x.subarray(p,p+k),fill[c]);fill[c]+=k;p+=k;if(fill[c]===F*2)await put(c)}},
+ return{g,F,parts:()=>Math.min(...part),add:async(c,x)=>{buf[c]=buf[c]||new Int16Array(F*2);len[c]+=x.length/2;for(let p=0;p<x.length;){const k=Math.min(x.length-p,F*2-fill[c]);buf[c].set(x.subarray(p,p+k),fill[c]);fill[c]+=k;p+=k;if(fill[c]===F*2)await put(c)}},
   end:async()=>{const n=Math.max(...len);for(let c=0;c<N;c++){const z=new Int16Array(R);while(len[c]<n)await(async()=>{const k=Math.min(R/2,n-len[c]);len[c]+=k;buf[c]=buf[c]||new Int16Array(F*2);for(let p=0;p<k*2;){const h=Math.min(k*2-p,F*2-fill[c]);buf[c].set(z.subarray(0,h),fill[c]);fill[c]+=h;p+=h;if(fill[c]===F*2)await put(c)}})();if(fill[c])await put(c);buf[c]=null}
-   const r={v:4,N,R,n,F,g},T=stReader4(id,r);await T.read(0,Math.min(n,100));await T.read(Math.max(0,n-100),n);return{T,save:async()=>{await idb('readwrite',s=>s.put(r,id+':s'));stWipe(id,g)}}},
+   const r={v:4,N,R,n,F,g},T=stReader4(id,r);await T.read(0,Math.min(n,100));await T.read(Math.max(0,n-100),n);return{T,save:async()=>{await idb('readwrite',s=>{s.delete(id+':r');return s.put(r,id+':s')});stWipe(id,g)}}},
   drop:()=>stWipe(id,'',g)}}
+/* 30.12: הפרדה שנקטעה באמצע (המסך נכבה, הדף נטען מחדש, נגמר הזיכרון) ממשיכה מאותה נקודה ולא מתחילה מאפס.
+   ברשומה id+':r' נשמרים: g = שם המקטעים, p = כמה מהם מוכנים, sig = טביעת אצבע של השיר, כדי שלא יחוברו חלקים של שיר אחר */
+const stSig=(L,R)=>{let a=2166136261,b=5381;const n=L.length,s=Math.max(1,Math.floor(n/20000));for(let i=0;i<n;i+=s){a=Math.imul(a^(L[i]&65535),16777619);b=(Math.imul(b,33)+(R[i]&65535))|0}return n+':'+(a>>>0).toString(36)+':'+(b>>>0).toString(36)};
+const stGo=async(id,sig,N)=>{try{const r=await idb('readonly',s=>s.get(id+':r'));if(!r||r.sig!==sig||r.N!==N||!(r.p>0))return null;const k=await idb('readonly',s=>s.count(IDBKeyRange.bound(id+':s:'+r.g+':',id+':s:'+r.g+':\uffff')));return k>=r.p*N?r:null}catch{return null}};
 const recPutBuf=async(id,f)=>{const buf=await f.arrayBuffer();await idb('readwrite',s=>s.put({v:3,buf,name:f.name||'song',type:f.type||''},id))};
-const stWipe=(id,keep,only)=>new Promise(ok=>{const r=indexedDB.open('hk-rec',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onerror=()=>ok();r.onsuccess=()=>{const D=r.result,done=()=>{D.close();ok()};try{const t=D.transaction('f','readwrite'),q=t.objectStore('f').openKeyCursor(IDBKeyRange.bound(id+':s:',id+':s:\uffff'));q.onsuccess=()=>{const c=q.result;if(!c)return;if(only?c.key.startsWith(id+':s:'+only+':'):!keep||!c.key.startsWith(id+':s:'+keep+':'))t.objectStore('f').delete(c.key);c.continue()};t.oncomplete=t.onerror=t.onabort=done}catch{done()}}});
+/* all: גם הפרדה שעוד לא הסתיימה (כשמסירים את ההקלטה). בלי all היא נשארת, כדי שאפשר יהיה להמשיך אותה */
+const stWipe=(id,keep,only,all)=>new Promise(ok=>{const r=indexedDB.open('hk-rec',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onerror=()=>ok();r.onsuccess=()=>{const D=r.result,done=()=>{D.close();ok()};try{const t=D.transaction('f','readwrite'),O=t.objectStore('f'),w=O.get(id+':r');w.onsuccess=()=>{const go=!all&&w.result?w.result.g:'';if(all)O.delete(id+':r');const q=O.openKeyCursor(IDBKeyRange.bound(id+':s:',id+':s:\uffff'));q.onsuccess=()=>{const c=q.result;if(!c)return;const has=g=>!!g&&c.key.startsWith(id+':s:'+g+':');if(only?has(only):!has(keep)&&!has(go))O.delete(c.key);c.continue()}};t.oncomplete=t.onerror=t.onabort=done}catch{done()}}});
 async function stPut(id,b){const g=await stOpen(b),F=g.R*2,k=Date.now().toString(36);try{for(let i=0;i*F<g.n;i++){const d=await g.read(i*F,Math.min(g.n,(i+1)*F));await idb('readwrite',s=>s.put(d.buffer,id+':s:'+k+':'+i))}
   const r={v:2,C:g.C,R:g.R,n:g.n,F,g:k},T=stReader(id,r);await T.read(Math.max(0,g.n-100),g.n);await idb('readwrite',s=>s.put(r,id+':s'));stWipe(id,k)}catch(e){stWipe(id,'',k);throw e}}
 /* כל קריאה של שיר או של כלים מהמכשיר עוברת כאן */
@@ -530,7 +544,18 @@ async function toBuf(id){if(useB||!tape.ok||tape.id!==id||toBuf.busy)return fals
 AU.addEventListener('error',()=>{if(AU.getAttribute('src')&&!useB&&tape.ok)toBuf(tape.id)});
 async function rFail(e){const id=tape.id;if(useB&&ST[id]&&(BE.ferr&&BE.ferr.stems||e&&e.stems)){console.warn('stems',(BE.ferr||e).why);P.on=false;ui();if(await stLost(id,true))return}if(!useB&&tape.ok&&await toBuf(id)){if(P.on)try{await BE.play();ui();return}catch(x){e=x}else return}
  P.on=false;ui();toast(useB&&BE.ferr&&BE.ferr.ui||e&&e.ui||(e&&e.name==='NotAllowedError'?'הדפדפן חסם את הצליל. לחץ שוב על נגן':useB&&!BE.buf&&ST[id]?'לא הצלחתי להכין את הכלים לנגינה. לחץ שוב על נגן':'הדפדפן לא הצליח לנגן את הקובץ. נסה MP3 או M4A, או ״הקלט את השיר מרמקול״'))}
-function rtick(){const t=el.currentTime;if(syn)return synUi();if(P.loop){if(P.lk!==P.loop){P.lk=P.loop;const a=tOf(P.loop[0]);P.rl=[a,Math.max(a+.3,tOf(P.loop[1]-.001,a))]}if(t>=P.rl[1]-.02||t<P.rl[0]-.5){if(t>=P.rl[1]-.02)hdLoop();if(t>=P.rl[1]-.02&&P.ramp&&P.speed<(P.rampTo||1)){P.speed=Math.min(P.rampTo||1,+(P.speed+.05).toFixed(2));ui()}el.currentTime=P.rl[0]}return}
+/* 30.12: לולאה חלקה בשיר המקורי. עד עכשיו, בכל סיבוב של לולאה ההקלטה נעצרה והתחילה מחדש: רווח של כ-50ms וקליק בטלפון (BE),
+   וקליק בנגן הרגיל (AU). עכשיו, בנגן הקבצים (BE, כל אייפון וכל שיר מופרד לכלים) הקפיצה לתחילת הלולאה נקבעת מראש בשעון של הצליל (BE.hop),
+   עם מעבר רך של 8ms, בדיוק בסוף הלולאה. בנגן הרגיל הצליל יורד ל-0 ב-25ms לפני הקפיצה ועולה אחריה. lapDone: מה שקורה בסוף כל סיבוב */
+function lapDone(){hdLoop();if(P.ramp&&P.speed<(P.rampTo||1)){P.speed=Math.min(P.rampTo||1,+(P.speed+.05).toFixed(2));ui()}}
+function auFade(up){if(useB||!rg)return;const g=rg.out.gain,n=ac.currentTime;g.cancelScheduledValues(n);if(up){g.setValueAtTime(0,n);g.setValueAtTime(0,n+.03);g.linearRampToValueAtTime(rv,n+.07)}else{g.setValueAtTime(g.value,n);g.linearRampToValueAtTime(0,n+.025)}}
+function rtick(){const t=el.currentTime;if(syn)return synUi();const lh=P.lh;if(lh&&lh.T&&!BE.hp){P.lh=null;if(useB&&BE.tm&&ac.currentTime>=lh.T&&P.loop)lapDone()}
+ if(P.loop){if(P.lk!==P.loop){P.lk=P.loop;const a=tOf(P.loop[0]);P.rl=[a,Math.max(a+.3,tOf(P.loop[1]-.001,a))];if(P.lh){P.lh=null;if(BE.hp)el.currentTime=t}}
+  if(useB&&!P.lh&&BE.tm&&!BE.hp&&t>=P.rl[0]-.05&&t<P.rl[1]-.08&&P.rl[1]-t<.7){const h=P.lh={T:0};BE.hop(P.rl[1],P.rl[0]).then(T=>{if(P.lh===h){if(T)h.T=T;else P.lh=null}},()=>{if(P.lh===h)P.lh=null})}
+  if(P.lh&&(P.lh.T||t<P.rl[1]-.02))return;P.lh=null;if(P.fd&&t<P.rl[1]-.06){P.fd=0;auFade(1)}
+  if(!useB&&!P.fd&&t>=P.rl[1]-.06&&t<P.rl[1]-.02&&t>=P.rl[0]){P.fd=1;auFade(0)}
+  if(t>=P.rl[1]-.02||t<P.rl[0]-.5){if(t>=P.rl[1]-.02)lapDone();el.currentTime=P.rl[0];if(P.fd){P.fd=0;auFade(1)}}return}
+ if(P.lh){P.lh=null;if(BE.hp)el.currentTime=t}if(P.fd){P.fd=0;auFade(1)}
  const l=lineAt(beat());if(P.wait&&l!==P.wl){el.pause();P.on=false;wake(0);P.held=true;ui();paint()}P.wl=l}
 el.onended=()=>{if(syn)synEnd(1);P.on=false;wake(0);el.currentTime=0;P.beat0=0;ui();paint();if(!syn)setTimeout(afEnd,0)};
 const rpos=f=>{P.loop=null;P.held=false;el.currentTime=f*(el.duration||0);P.wl=lineAt(beat());ui();paint()};
@@ -545,7 +570,7 @@ async function unz(f){/* קורא קובץ ZIP של ערוצים בלי ספרי
  for(let k=0;k<n;k++){if(v.getUint32(p,true)!==0x02014b50)break;const md=v.getUint16(p+10,true),cs=v.getUint32(p+20,true),fl=v.getUint16(p+28,true),xl=v.getUint16(p+30,true),cl=v.getUint16(p+32,true),lo=v.getUint32(p+42,true),nm=new TextDecoder().decode(b.subarray(p+46,p+46+fl)),base=nm.split('/').pop();p+=46+fl+xl+cl;
   if(!base||/(^|\/)(__MACOSX|\._)/.test(nm)||!AUX.test(base))continue;const st=lo+30+v.getUint16(lo+26,true)+v.getUint16(lo+28,true),raw=b.subarray(st,st+cs);let d;
   if(md===0)d=raw;else if(md===8)d=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());else continue;out.push(new File([d],base,{type:TY[base.split('.').pop().toLowerCase()]||'audio/*'}))}return out}
-$('#recF').onchange=async e=>{let fs=[...e.target.files];const id=P.song.id;if(!fs.length||busy)return;e.target.value='';if(fs.some(isZip)){const z=[];try{for(const x of fs)z.push(...(isZip(x)?await unz(x):[x]))}catch{}fs=z.filter(x=>AUX.test(x.name)||/^audio\//.test(x.type));if(!fs.length){$('#recD').close();return toast('לא מצאתי קובצי שמע בתוך קובץ ה-ZIP')}}fs=fs.filter(x=>!NOTAU(x));if(!fs.length){$('#recD').close();return toast('הקובץ שבחרת הוא לא קובץ של שיר. בחר קובץ שמע, כמו MP3 או M4A, או סרטון שיש בו את השיר')}const f=fs[0];const many=fs.length>1;e.target.value='';RC[id]={q:many?2:0,name:many?f.name.replace(/[\s_.-]*(vocals?|bass|drums?|other|guitar|piano|instrumental).*$/i,'')||P.song.title:f.name,on:1,a:RC[id]?.a||[]};delete ST[id];save('recst',ST);delete MEM[id];delete MEM[id+':s'];$('#recD').close();
+$('#recF').onchange=async e=>{let fs=[...e.target.files];const id=P.song.id;if(!fs.length||busy)return;e.target.value='';if(fs.some(isZip)){const z=[];try{for(const x of fs)z.push(...(isZip(x)?await unz(x):[x]))}catch{}fs=z.filter(x=>AUX.test(x.name)||/^audio\//.test(x.type));if(!fs.length){$('#recD').close();return toast('לא מצאתי קובצי שמע בתוך קובץ ה-ZIP')}}fs=fs.filter(x=>!NOTAU(x));if(!fs.length){$('#recD').close();return toast('הקובץ שבחרת הוא לא קובץ של שיר. בחר קובץ שמע, כמו MP3 או M4A, או סרטון שיש בו את השיר')}const f=fs[0];const many=fs.length>1;e.target.value='';RC[id]={q:many?2:0,name:many?f.name.replace(/[\s_.-]*(vocals?|bass|drums?|other|guitar|piano|instrumental).*$/i,'')||P.song.title:f.name,on:1,a:RC[id]?.as&&!RC[id].as.m?[]:RC[id]?.a||[]};delete ST[id];save('recst',ST);delete MEM[id];delete MEM[id+':s'];$('#recD').close();
  if(many){recSet(f,id);ui();return stemJob(id,say=>joinStems(fs,say,id))}MEM[id]=f;recSet(f,id);save('rec',RC);ui();mixUi();last={};paint();let ok=1;try{await idb('readwrite',s=>s.delete(id+':s'));stWipe(id);await recPutBuf(id,f)}catch{ok=0}if(!ok)toast('השיר מחובר, אבל הדפדפן לא שמר אותו. בפעם הבאה תצטרך לבחור אותו שוב');proSep(id)};
 var pbW=0;const pbIns=id=>/instrumental|karaoke|playback|backing|minus|פלייבק|קריוקי|בלי שירה|ללא שירה|מינוס/i.test(RC[id]?.name||'');
 /* קובץ שכבר בלי שירה (פלייבק רשמי, instrumental, karaoke): מתנגן כמו שהוא, בלי להשתיק ערוץ ובלי הפרדת AI, כדי שלא ייחתך כלי שמנגן את המנגינה */
@@ -580,16 +605,78 @@ async function ogRec(){if(ogR_||busy)return;
  const buf=new Uint8Array(512),cv=$('#ogC');const drw=()=>{if(ogR_!==r)return;an.getByteTimeDomainData(buf);const q=Math.min(2,devicePixelRatio||1),w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==Math.round(w*q)){cv.width=Math.round(w*q);cv.height=Math.round(h*q)}const g=cv.getContext('2d');g.setTransform(q,0,0,q,0,0);g.clearRect(0,0,w,h);g.strokeStyle=getComputedStyle(cv).color||'#fff';g.lineWidth=1.5;g.beginPath();for(let i=0;i<buf.length;i++){const x=i/(buf.length-1)*w,y=h/2+(buf[i]-128)/128*h/2;i?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();r.raf=requestAnimationFrame(drw)};drw()}
 $('#ogF').onclick=()=>{if(busy)return;$('#ogD').close();$('#recF').click()};$('#ogM').onclick=()=>ogRec();$('#ogE').onclick=()=>ogStop(1);$('#ogX').onclick=()=>{ogStop(0);$('#ogA').hidden=false;$('#ogB').hidden=false;$('#ogR').hidden=true};
 $('#ogB').onclick=()=>{OGB[P.song.id]=1;$('#ogD').close();play()};$('#ogQ').onclick=()=>$('#ogD').close();$('#ogD').addEventListener('close',()=>{if(ogR_)ogStop(0)});
-$('#oCb').onclick=()=>{if(busy)return;pbW=P.mode==='p'?P.song.id:0;$('#recF').click()};$('#oCm').onclick=()=>recAsk();$('#recX').onclick=()=>recAsk();$('#recR').onclick=()=>{const id=P.song.id;if(P.on)pause();if(syn)synEnd(0);delete RC[id];delete ST[id];save('recst',ST);delete MEM[id];delete MEM[id+':s'];save('rec',RC);stWipe(id);idb('readwrite',s=>{s.delete(id+':s');s.delete(id+':n');return s.delete(id)}).catch(()=>{});el.removeAttribute('src');el.load();tape={id,ok:false,url:tape.url};P.beat0=0;$('#recD').close();ui();mixUi();last={};paint();toast('ההקלטה הוסרה')};
+$('#oCb').onclick=()=>{if(busy)return;pbW=P.mode==='p'?P.song.id:0;$('#recF').click()};$('#oCm').onclick=()=>recAsk();$('#recX').onclick=()=>recAsk();$('#recR').onclick=()=>{const id=P.song.id;if(P.on)pause();if(syn)synEnd(0);delete RC[id];delete ST[id];save('recst',ST);delete MEM[id];delete MEM[id+':s'];save('rec',RC);stWipe(id,'','',1);idb('readwrite',s=>{s.delete(id+':s');s.delete(id+':n');return s.delete(id)}).catch(()=>{});el.removeAttribute('src');el.load();tape={id,ok:false,url:tape.url};P.beat0=0;$('#recD').close();ui();mixUi();last={};paint();toast('ההקלטה הוסרה')};
 $('#src').onclick=e=>{const v=e.target.dataset.src;if(v==null)return;if(v==='1'&&!tape.ok)return recAsk();if(!tape.ok||(RC[tape.id].on!==0)===(v==='1'))return;if(P.on)pause();if(syn)synEnd(0);RC[tape.id].on=+v;save('rec',RC);P.loop=null;P.beat0=0;ui();mixUi();last={};paint()};
 $('#recV').oninput=e=>{rv=+e.target.value;rgain()};$('#recK').onclick=()=>{vox=!vox;audio();graph();rgain();ui()};$('#recT').onclick=()=>{PF.rp=!PF.rp;savePf();audio();graph();ui();toast(PF.rp?'ההקלטה תעבור סולם יחד עם האקורדים':'ההקלטה חזרה לסולם המקורי שלה')};
+/* צבע קול טבעי: כשההקלטה עוברת סולם או מואטת, pshift.js שומר על הצבע של הקול והכלים (הפורמנטים), כדי ששירה שעלתה סולם לא תישמע כמו סנאי ושירה שירדה לא תישמע כמו ענק. דולק כברירת מחדל. נשמר בתוך hk.prof (שדה fm), בלי מפתח חדש */
+const psFm=()=>{try{if(psN)psN.port.postMessage({f:PF.fm!==false})}catch{}};
+$('#recFm').onclick=()=>{PF.fm=PF.fm===false;savePf();psFm();ui();toast(PF.fm?'הקול והכלים שומרים על הצבע הטבעי שלהם גם בסולם אחר':'ההקלטה עוברת סולם בלי שמירה על צבע הקול')};
 /* sync: tap once at the start of every line */
 $('#song').addEventListener('click',e=>{if(!e.target.closest('[data-syn]')||!orig())return;if(P.on)pause();P.loop=null;P.wait=false;P.view='lyrics';const st=()=>{syn={a:[],n:0};el.currentTime=0;speed(1);last={};sheet();play();synUi();$('#synN').focus()};if(P.mode==='p'){go(P.song.id,'b');setTimeout(st,80)}else st()});
 function tap(i){if(!syn)return;i=i??syn.n;const t=+el.currentTime.toFixed(2);syn.a=syn.a.filter(a=>a[0]<t-.05);syn.a.push([t,i]);syn.n=(i+1)%P.b.lines.length;synUi();paint()}
 function synUi(){const L=P.b.lines[syn.n],t=L?L.segs.map(s=>s.t).join('').trim()||L.segs.map(s=>s.c?P.b.bars[s.bar].name:'').join(' '):'';const x=(syn.a.length?'הבאה: ':'כשהשורה הראשונה מתחילה, לחץ: ')+t;if($('#synT').textContent!==x)$('#synT').textContent=x}
-function synEnd(keepIt){const s=syn;if(!s)return;if(P.on)pause();syn=null;if(keepIt&&s.a.length){RC[tape.id].a=s.a;save('rec',RC);toast('הסנכרון נשמר')}el.currentTime=0;ui();last={};paint()}
+function synEnd(keepIt){const s=syn;if(!s)return;if(P.on)pause();syn=null;if(keepIt&&s.a.length){RC[tape.id].a=s.a;RC[tape.id].as={m:1};save('rec',RC);toast('הסנכרון נשמר')}el.currentTime=0;ui();last={};paint()}
 $('#synN').onclick=()=>tap();$('#synU').onclick=()=>{const a=syn?.a.pop();if(a){syn.n=a[1];synUi();paint()}};$('#synE').onclick=()=>synEnd(1);
-function recUi(){try{window.MSst&&MSst.onUi&&MSst.onUi()}catch{}const o=orig(),S=$('#song'),hv=tape.ok&&tape.id===P.song.id;{const ob=$('#oCb'),t=P.mode==='p'?'פלייבק מהשיר עצמו':'צרף את השיר המקורי';if(ob.textContent!==t)ob.textContent=t;ob.title=P.mode==='p'?'בחר את קובץ השיר. האתר מפריד אותו ומשתיק את השירה, ונשארת הנגינה של השיר עצמו':''}S.classList.toggle('norec',!hv&&!TMP[P.song.id]);$('#oC').hidden=hv||!!TMP[P.song.id];S.classList.toggle('orig',o);S.classList.toggle('tmp',!!TMP[P.song.id]);S.classList.toggle('syn',!!syn);$('#syn').hidden=!syn;$$('#src button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.src==='1')===o));if(el.playbackRate!==P.speed)el.playbackRate=P.speed;$('#bC').disabled=o;const st=stm();S.classList.toggle('stems',!!st);for(const c of $$('#deskS .c[data-k]')){const k=c.dataset.k;c.hidden=!!st&&!st.includes(k);if(k==='strings')$('.n b',c).textContent=st?'שאר הכלים':'כלי קשת'}$('#recP').disabled=$('#recX').disabled=!!busy;if(o){if(!busy)$('#recN').textContent=RC[tape.id].name;$('#recK').setAttribute('aria-pressed',vox);$('#recT').setAttribute('aria-pressed',!!PF.rp);const n=$('#recTn'),h=!PF.rp?'':P.tr?`<span>ההקלטה נשמעת בסולם של האקורדים, בהזזה של</span> <bdi class="ltr">${P.tr>0?'+':'−'}${Math.abs(P.tr)}</bdi> <span>${Math.abs(P.tr)===1?'חצי טון':'חצאי טונים'}</span>${Math.abs(P.tr)>=5?'<span>. בהזזה גדולה הצליל פחות נקי</span>':''}`:'<span>שנה סולם בכפתורי ♭ ו-♯, וההקלטה תעבור איתו</span>';n.hidden=!h;if(n.dataset.h!==h){n.dataset.h=h;n.innerHTML=h}}try{psSync()}catch{}}
+/* סולם ההקלטה המקורית: האתר מקשיב לקובץ שצורף, משווה את הצלילים שבו לאקורדים שבדף, ומציע להעביר את האקורדים לסולם של ההקלטה. נשמר בתוך hk.rec (שדה kd), בלי מפתח חדש */
+const kdFft=(re,im)=>{const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+ for(let l=2;l<=n;l<<=1){const a=-2*Math.PI/l,wr=Math.cos(a),wi=Math.sin(a),h=l>>1;for(let i=0;i<n;i+=l){let cr=1,ci=0;for(let k=0;k<h;k++){const p=i+k,q=p+h,xr=re[q]*cr-im[q]*ci,xi=re[q]*ci+im[q]*cr;re[q]=re[p]-xr;im[q]=im[p]-xi;re[p]+=xr;im[p]+=xi;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t}}}};
+/* x: מונו, sr: קצב דגימה. מחזיר כרומה (12) וכוונון בסנטים */
+async function kdChroma(x,sr){const N=sr<16e3?4096:8192,H=N/2,win=new Float32Array(N);for(let i=0;i<N;i++)win[i]=.5-.5*Math.cos(2*Math.PI*i/N);
+ const lo=Math.floor(60*N/sr),hi=Math.min(N/2-2,Math.ceil(2200*N/sr)),nf=Math.max(0,Math.floor((x.length-N)/H)),step=Math.max(1,Math.floor(nf/700));
+ const re=new Float32Array(N),im=new Float32Array(N),mg=new Float32Array(N/2),bg=new Float32Array(N/2),pk=[];let tc=0,ts=0;
+ for(let f=0,c=0;f<nf;f+=step,c++){const o=f*H;let e=0;for(let i=0;i<N;i++){const v=x[o+i]*win[i];re[i]=v;im[i]=0;e+=v*v}if(e<1e-6)continue;kdFft(re,im);
+  for(let k=lo-8;k<=hi+8;k++)mg[k]=Math.log1p(1e3*Math.hypot(re[k],im[k])/Math.sqrt(e));
+  /* רק צלילים: כל נקודה מעל הממוצע של הסביבה שלה (כשליש אוקטבה), כך שתופים ורעש לא נספרים */
+  for(let k=lo;k<=hi;k++){const w=Math.max(3,Math.round(k*.06));let s=0;for(let j=k-w;j<=k+w;j++)s+=mg[j];bg[k]=s/(2*w+1)}
+  const fr=[];for(let k=lo+1;k<hi;k++){const v=mg[k]-bg[k];if(v>.25&&mg[k]>mg[k-1]&&mg[k]>=mg[k+1]){const a=mg[k-1],b=mg[k],d=mg[k+1],dd=(a-2*b+d),p=dd<0?.5*(a-d)/dd:0,hz=(k+p)*sr/N,m=69+12*Math.log2(hz/440);fr.push([m,v]);const ph=2*Math.PI*(m-Math.round(m));tc+=v*Math.cos(ph);ts+=v*Math.sin(ph)}}
+  pk.push(fr);if(!(c%40))await rest()}
+ const tune=Math.atan2(ts,tc)/(2*Math.PI),ch=new Array(12).fill(0);
+ for(const fr of pk){const cf=new Float64Array(12);let s=0;for(const[m,v]of fr){const q=m-tune,r=Math.round(q);if(Math.abs(q-r)>.35)continue;cf[((r%12)+12)%12]+=v;s+=v}if(s>0)for(let i=0;i<12;i++)ch[i]+=Math.sqrt(cf[i]/s)}
+ return{ch,tune:Math.round(tune*100),n:pk.length}}
+/* תבנית מהאקורדים שבדף, בסולם הכתוב (בלי הזזה) */
+function kdTpl(song){const b=build0(song,0,3),t=new Array(12).fill(0);let n=0;for(const B of b.bars){if(!B.pcs||!B.t)continue;const L=B.len||1;n+=L;B.pcs.forEach((p,i)=>{t[p]+=L*(i===0?1.5:i===2?1.1:1)});if(B.t.b!=null)t[B.t.b]+=L*.5}if(n<4)return null;/* גם ההרמוניות של כל צליל נשמעות בהקלטה: קווינטה (פי 3) וטרצה (פי 5) מעליו */return t.map((v,i)=>v+.6*t[(i+5)%12]+.4*t[(i+8)%12])}
+const kdCor=(a,b)=>{const ma=a.reduce((s,v)=>s+v,0)/12,mb=b.reduce((s,v)=>s+v,0)/12;let x=0,y=0,z=0;for(let i=0;i<12;i++){const p=a[i]-ma,q=b[i]-mb;x+=p*q;y+=p*p;z+=q*q}return y&&z?x/Math.sqrt(y*z):0};
+const KDC=.05;
+/* r: בכמה חצאי טונים ההקלטה גבוהה מהאקורדים הכתובים (-6 עד 5). c: הפער בין ההתאמה הטובה לשנייה */
+function kdMatch(ch,tp){const sc=[];for(let r=0;r<12;r++){const rt=tp.map((_,i)=>tp[((i-r)%12+12)%12]);sc.push([kdCor(ch,rt),r])}sc.sort((a,b)=>b[0]-a[0]);const r=((sc[0][1]+6)%12)-6;return{r,s:+sc[0][0].toFixed(3),c:sc[0][0]>=.5?+(sc[0][0]-sc[1][0]).toFixed(3):0}}
+let kdRun=0;const kdN=d=>(((d%12)+18)%12)-6;
+async function kdGo(id){const R=RC[id];if(kdRun||!R||R.kd)return;kdRun=1;ui();const done=v=>{if(RC[id]===R){R.kd=v;save('rec',RC)}};
+ try{let f=MEM[id];try{f=f||await recGet(id)}catch{}const sg=find(id),tp=sg&&kdTpl(sg);if(!f||!f.arrayBuffer||!tp)return done({x:1});
+  let B=null;try{B=await new OfflineAudioContext(1,1,11025).decodeAudioData(await f.arrayBuffer())}catch{}if(!B)return done({x:1});
+  const n=Math.min(B.length,11025*480),x=new Float32Array(n),k=B.numberOfChannels;for(let c=0;c<k;c++){const d=B.getChannelData(c);for(let i=0;i<n;i++)x[i]+=d[i]/k}B=null;
+  const c=await kdChroma(x,11025),m=kdMatch(c.ch,tp);done({r:m.r,c:m.c,t:c.tune,v:1});
+  /* בטלפון, בלשוניות שבהן כרטיס ההקלטה מוסתר, הודעה קצרה אומרת שהסולם שונה */
+  setTimeout(()=>{const E=$('#recKd');if(P.song.id!==id||!orig()||!R.kd||R.kd.c<KDC||(E&&E.offsetParent))return;const d=kdN(R.kd.r);if(!kdN(PF.rp?d:d-P.tr))return;toast(`ההקלטה נשמעת בסולם ${chN(build(P.song,kdN(PF.rp?d+P.tr:d),P.lv).key)}, והאקורדים בדף בסולם ${chN(P.b.key)}. כדי להעביר אותם, פתח את ״פלייבק״`)},300)}catch{done({x:1})}finally{kdRun=0;if(P.song.id===id)ui()}}
+function kdUi(o){const E=$('#recKd');if(!E)return;const id=tape.id,R=o&&RC[id];let h='';
+ if(R&&!R.kd){if(kdRun)h='<span>בודק באיזה סולם ההקלטה…</span>';else if(!kdUi.t)kdUi.t=setTimeout(()=>{kdUi.t=0;if(orig()&&tape.id===id)kdGo(id)},1500)}
+ const k=R&&R.kd;if(k&&!k.x&&k.c>=KDC){const d=kdN(k.r),mis=kdN(PF.rp?d:d-P.tr),ck=chN(P.b.key);
+  h=mis?`<span>ההקלטה נשמעת בסולם</span> <bdi class="ltr">${chN(build(P.song,kdN(PF.rp?d+P.tr:d),P.lv).key)}</bdi><span>, והאקורדים בדף בסולם</span> <bdi class="ltr">${ck}</bdi><button type="button" class="btn gold" id="recKg">העבר את האקורדים לסולם של ההקלטה</button>`:`<span>האקורדים בדף באותו סולם כמו ההקלטה:</span> <bdi class="ltr">${ck}</bdi>`;
+  if(Math.abs(k.t)>=12)h+=`<span class="kdT"><span>ההקלטה מכוונת ל־</span><bdi class="ltr">A=${Math.round(440*2**(k.t/1200))}</bdi><span>. אפשר לכוון את הכלי לפי זה במכוון שבדף הכלים</span></span>`}
+ if(R&&R.kd&&!R.as&&!(R.a&&R.a.length)&&!asRun&&!kdRun&&!kdUi.s)kdUi.s=setTimeout(()=>{kdUi.s=0;if(orig()&&tape.id===id)asGo(id)},800);
+ h+=asH(R);E.hidden=!h;if(E.dataset.h!==h){E.dataset.h=h;E.innerHTML=h}}
+/* סנכרון אוטומטי של השורות להקלטה המקורית: האתר מקשיב לקובץ שצורף, במכשיר עצמו, ומוצא איפה מתחילה כל שורה (sync.js), כך שהשורה המוארת, הגלילה והלולאות הולכות אחרי השיר המקורי בלי ללחוץ על כל שורה. נשמר בתוך hk.rec (השדות a ו-as), בלי מפתח חדש. סנכרון ידני תמיד גובר */
+let asRun=0;const AS_Q=.12;
+function asH(R){if(!R)return'';if(asRun)return'<span class="kdA"><span>מסנכרן את השורות להקלטה…</span></span>';const A=R.as;if(!A||A.m)return'';
+ if(A.ok)return A.off?'<span class="kdA"><span>הסנכרון האוטומטי של השורות כבוי.</span><button type="button" class="btn" id="recAs">סנכרן את השורות להקלטה אוטומטית</button></span>':'<span class="kdA"><span>השורות מסונכרנות להקלטה אוטומטית: השורה המוארת הולכת אחרי השיר. אם משהו לא מדויק, ״סנכרן לאקורדים״ מתקן ידנית.</span><button type="button" class="btn" id="recAs">כבה את הסנכרון האוטומטי</button></span>';
+ return A.q!=null?'<span class="kdA"><span>לא הצלחתי לסנכרן את השורות להקלטה לבד. אפשר לסנכרן ידנית ב״סנכרן לאקורדים״.</span></span>':''}
+async function asGo(id){const R=RC[id];if(asRun||!R||R.as||(R.a&&R.a.length)||!window.MSsync)return;asRun=1;ui();const stop=()=>RC[id]!==R||!!(R.a&&R.a.length);
+ const done=v=>{if(RC[id]!==R)return;R.as=v;if(v.ok&&!(R.a&&R.a.length))R.a=v.a.map(x=>x.slice());save('rec',RC)};
+ try{let f=MEM[id];try{f=f||await recGet(id)}catch{}const sg=find(id);if(!f||!f.arrayBuffer||!sg)return done({x:1});
+  const bb=build0(sg,0,3);if(bb.lines.length<2||bb.bars.length<3)return done({x:1});
+  let B=null;try{B=await new OfflineAudioContext(1,1,11025).decodeAudioData(await f.arrayBuffer())}catch{}if(!B)return done({x:1});
+  const n=Math.min(B.length,11025*600),x=new Float32Array(n),k=B.numberOfChannels;for(let c=0;c<k;c++){const d=B.getChannelData(c);for(let i=0;i<n;i++)x[i]+=d[i]/k}B=null;
+  const bars=bb.bars.map(q=>({pcs:q.pcs,b:q.t?q.t.b:null,len:q.len})),lines=bb.lines.map(L=>({b0:L.b0,b1:L.b1,sec:L.sec})),K=R.kd&&!R.kd.x?R.kd:null,kr=K&&K.c>=KDC?kdN(K.r):0,o={qpm:qpm(sg),r:kr,tune:K?K.t||0:0};
+  let r=await MSsync.align(x,11025,bars,lines,o,stop);
+  /* כשהסולם שזוהה לא בטוח, גם בלי הזזה */
+  if(!stop()&&kr&&(!r||r.q<.2)){const r2=await MSsync.align(x,11025,bars,lines,{...o,r:0},stop);if(r2&&(!r||r2.q>r.q))r=r2}
+  if(stop())return;if(!r||r.q<AS_Q||r.a.length<2)return done({x:1,q:r?r.q:0});
+  done({ok:1,q:r.q,a:r.a});if(P.song.id===id&&orig()){last={};paint();toast('השורות מסונכרנות עכשיו להקלטה: השורה המוארת הולכת אחרי השיר המקורי')}}
+ catch(e){console.warn('autoSync',e);done({x:1})}finally{asRun=0;if(P.song.id===id)ui()}}
+$('#recKd').addEventListener('click',e=>{if(!e.target.closest('#recAs'))return;const R=RC[tape.id],A=R&&R.as;if(!A||!A.ok)return;
+ if(A.off){A.off=0;R.a=A.a.map(x=>x.slice());toast('השורות מסונכרנות עכשיו להקלטה: השורה המוארת הולכת אחרי השיר המקורי')}else{A.off=1;R.a=[];toast('הסנכרון האוטומטי כבוי. השורות מתקדמות לפי הקצב של הדף')}save('rec',RC);last={};paint();ui()});
+$('#recKd').addEventListener('click',e=>{if(!e.target.closest('#recKg'))return;const k=RC[tape.id]?.kd;if(!k||k.x)return;const was=PF.rp,tr0=P.tr;if(was){PF.rp=false;savePf();audio();graph()}P.tr=kdN(k.r);rebuild();keep();
+ toast(was?'האקורדים עברו לסולם של ההקלטה, וההקלטה חזרה לסולם המקורי שלה':'האקורדים עברו לסולם של ההקלטה',()=>{if(was){PF.rp=true;savePf();audio();graph()}P.tr=tr0;rebuild();keep()})});
+function recUi(){try{window.MSst&&MSst.onUi&&MSst.onUi()}catch{}const o=orig(),S=$('#song'),hv=tape.ok&&tape.id===P.song.id;{const ob=$('#oCb'),t=P.mode==='p'?'פלייבק מהשיר עצמו':'צרף את השיר המקורי';if(ob.textContent!==t)ob.textContent=t;ob.title=P.mode==='p'?'בחר את קובץ השיר. האתר מפריד אותו ומשתיק את השירה, ונשארת הנגינה של השיר עצמו':''}S.classList.toggle('norec',!hv&&!TMP[P.song.id]);$('#oC').hidden=hv||!!TMP[P.song.id];S.classList.toggle('orig',o);S.classList.toggle('tmp',!!TMP[P.song.id]);S.classList.toggle('syn',!!syn);$('#syn').hidden=!syn;$$('#src button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.src==='1')===o));if(el.playbackRate!==P.speed)el.playbackRate=P.speed;$('#bC').disabled=o;const st=stm();S.classList.toggle('stems',!!st);for(const c of $$('#deskS .c[data-k]')){const k=c.dataset.k;c.hidden=!!st&&!st.includes(k);if(k==='strings')$('.n b',c).textContent=st?'שאר הכלים':'כלי קשת'}$('#recP').disabled=$('#recX').disabled=!!busy;if(o){if(!busy)$('#recN').textContent=RC[tape.id].name;$('#recK').setAttribute('aria-pressed',vox);$('#recT').setAttribute('aria-pressed',!!PF.rp);{const F=$('#recFm');if(F){F.hidden=!PF.rp;F.setAttribute('aria-pressed',PF.fm!==false)}}const n=$('#recTn'),h=!PF.rp?'':P.tr?`<span>ההקלטה נשמעת בסולם של האקורדים, בהזזה של</span> <bdi class="ltr">${P.tr>0?'+':'−'}${Math.abs(P.tr)}</bdi> <span>${Math.abs(P.tr)===1?'חצי טון':'חצאי טונים'}</span>${Math.abs(P.tr)>=5?'<span>. בהזזה גדולה הצליל פחות נקי</span>':''}`:'<span>שנה סולם בכפתורי ♭ ו-♯, וההקלטה תעבור איתו</span>';n.hidden=!h;if(n.dataset.h!==h){n.dataset.h=h;n.innerHTML=h}}try{kdUi(o)}catch{}try{psSync()}catch{}}
 /* העברת ההקלטה המקורית לסולם אחר (pshift.js). כבוי: ההקלטה עוברת ישר לרמקולים, כמו קודם */
 let psN=null,psL=null,psV=false;
 const psR=()=>(PF.rp&&orig()&&P.tr?2**(P.tr/12):1)/(useB&&orig()?BE.rate||1:1);
@@ -598,7 +685,7 @@ const psLat=()=>{const r=psR();return psL!=='x'&&ac&&Math.abs(r-1)>1e-4?(2048+20
 function psFail(){psL='x';if(PF.rp){PF.rp=false;savePf();toast('הדפדפן הזה לא יכול להעביר את ההקלטה לסולם אחר');ui()}}
 function psSync(){if(!rg||!ac)return;const r=psR(),want=Math.abs(r-1)>1e-4;
  if(want&&!psN){if(psL)return;if(!ac.audioWorklet||typeof AudioWorkletNode==='undefined'){psFail();return}
-  psL=ac.audioWorklet.addModule('pshift.js').then(()=>{psN=new AudioWorkletNode(ac,'hk-pshift',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2],channelCount:2,channelCountMode:'explicit',channelInterpretation:'speakers'});psSync()}).catch(psFail);return}
+  psL=ac.audioWorklet.addModule('pshift.js').then(()=>{psN=new AudioWorkletNode(ac,'hk-pshift',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2],channelCount:2,channelCountMode:'explicit',channelInterpretation:'speakers'});psFm();psSync()}).catch(psFail);return}
  if(!psN)return;if(want)psN.port.postMessage(r);
  if(want!==psV){psV=want;try{if(want){rg.out.disconnect(outN());rg.out.connect(psN);psN.connect(outN())}else{rg.out.disconnect(psN);psN.disconnect();rg.out.connect(outN())}}catch{}}}
 let rl_=0;function recDraw(now){const cv=$('#recC');if(!cv.offsetParent)return;let p=0;if(rg&&P.on){const d=new Uint8Array(256);rg.a.getByteTimeDomainData(d);for(let i=0;i<256;i+=3)p=Math.max(p,Math.abs(d[i]-128))}rl_=rl_*.86+Math.min(1,p/70)*.14;const q=Math.min(2,devicePixelRatio||1),w=cv.clientWidth,h=cv.clientHeight,W=Math.round(w*q),H=Math.round(h*q);if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}const g=cv.getContext('2d'),t=still.matches?2:now/1100,gr=g.createLinearGradient(w,0,0,0);g.setTransform(q,0,0,q,0,0);g.clearRect(0,0,w,h);['#ffffff','#b5d6ff','#c7b6ff','#ffcfe0'].forEach((c,i)=>gr.addColorStop(i/3,c));g.strokeStyle=gr;g.lineWidth=1;for(let j=0;j<26;j++){const f=j/25;g.globalAlpha=.12+.6*f*f;g.beginPath();for(let x=0;x<=w+6;x+=6){const u=Math.min(1,x/w),e=Math.pow(Math.sin(Math.PI*u),.8);g.lineTo(x,h/2+h*(.16+.34*rl_)*e*(.25+.75*f)*Math.sin(u*7+t+f*1.5)*Math.cos(u*3.4-t*.6+f))}g.stroke()}g.globalAlpha=1}
@@ -722,7 +809,8 @@ async function gpSplit(r,say,id){const i=r.ch.indexOf('strings');if(i<0||r.ch.in
  try{for(let a=0;a<n;a+=F){const z=Math.min(n,a+F);for(let c=0;c<C2;c++){const x=new Int16Array((z-a)*2),s=src[c];if(s){const L=s[0],R=s[1];for(let q=a,j=0;q<z;q++,j+=2){x[j]=cl(L[q]*32768);x[j+1]=cl(R[q]*32768)}}else for(let q=a,j=0,k=a*C+ix[c]*2;q<z;q++,j+=2,k+=C){x[j]=d[k];x[j+1]=d[k+1]}await w.add(c,x)}say(.9+.1*z/n)}
   say(1);return{st:await w.end(),ch,e:r.e,gp:1}}catch(e){console.warn('gp',e);w.drop();return r}}
 /* busy=2: הפרדה נוספת (AI) על שיר שכבר יש לו ערוצים. אפשר להמשיך לנגן עם הערוצים הקיימים, והחדשים נכנסים באותו מקום בשיר */
-let busy=0;async function stemJob(id,fn){if(busy)return;const up=!!ST[id];busy=up?2:1;ui();const say=x=>{if(P.song.id===id)$('#recN').textContent='מפריד כלים… '+Math.round(x*100)+'%'};try{say(0);let r=await fn(say);if(!RC[id])return;if(!r.st)r=await gpSplit(r,x=>{if(P.song.id===id)$('#recN').textContent='מפריד גיטרה ופסנתר… '+Math.round(x*100)+'%'},id);if(!RC[id])return;if(!r.st)MEM[id+':s']=r.b;ST[id]=r.ch;RC[id].q=r.st&&!/^web/.test(r.e||'')?2:0;save('recst',ST);try{QS[id]=await stemQual(r)}catch{QS[id]={}}save('recq',QS);save('rec',RC);let ok=1;try{await(r.st?r.st.save():stPut(id,r.b))}catch{ok=0}if(ok)delete MEM[id+':s'];if(P.song.id===id){const t=el.currentTime,was=P.on;recSet(r.st?r.st.T:r.b,id);el.currentTime=t;if(was&&orig())play()}toast(ok?'הכלים מוכנים. גרור מיתר לעוצמה, או כבה כלי ונגן במקומו':'הכלים מוכנים, אבל אין מקום לשמור אותם לפעם הבאה')}catch(e){toast(e&&e.ui||'לא הצלחתי להפריד את הקובץ. נסה קובץ MP3 או WAV אחר, או שיר קצר יותר')}finally{busy=0;ui();mixUi();last={};paint()}}
+let busy=0;async function stemJob(id,fn){if(busy)return;const up=!!ST[id];busy=up?2:1;ui();/* 30.12: כמה זמן נשאר. נמדד לפי קצב ההתקדמות בדקה האחרונה (אחרי שהמודל נטען), כי במחשב עם שני מנועים הקצב עולה באמצע */const H=[];let eX=-1,eS='';const eta=x=>{const t=Date.now();if(x<.3||x>=.995)return'';if(x===eX)return eS;eX=x;H.push([t,x]);while(H.length>2&&t-H[1][0]>60000)H.shift();const[t0,x0]=H[0];if(t-t0<20000||x-x0<.02)return'';const m=(1-x)/((x-x0)/(t-t0))/60000;return eS=m<1?' · נשאר פחות מדקה':m<1.5?' · נשארה בערך דקה':' · נשארו בערך '+Math.round(m)+' דקות'};
+ const say=x=>{const e=eta(x);if(P.song.id===id)$('#recN').textContent='מפריד כלים… '+Math.round(x*100)+'%'+e};try{say(0);let r=await fn(say);if(!RC[id])return;if(!r.st)r=await gpSplit(r,x=>{if(P.song.id===id)$('#recN').textContent='מפריד גיטרה ופסנתר… '+Math.round(x*100)+'%'},id);if(!RC[id])return;if(!r.st)MEM[id+':s']=r.b;ST[id]=r.ch;RC[id].q=r.st&&!/^web/.test(r.e||'')?2:0;save('recst',ST);try{QS[id]=await stemQual(r)}catch{QS[id]={}}save('recq',QS);save('rec',RC);let ok=1;try{await(r.st?r.st.save():stPut(id,r.b))}catch{ok=0}if(ok)delete MEM[id+':s'];if(P.song.id===id){const t=el.currentTime,was=P.on;recSet(r.st?r.st.T:r.b,id);el.currentTime=t;if(was&&orig())play()}toast(ok?'הכלים מוכנים. גרור מיתר לעוצמה, או כבה כלי ונגן במקומו':'הכלים מוכנים, אבל אין מקום לשמור אותם לפעם הבאה')}catch(e){toast(e&&e.ui||'לא הצלחתי להפריד את הקובץ. נסה קובץ MP3 או WAV אחר, או שיר קצר יותר')}finally{busy=0;ui();mixUi();last={};paint()}}
 $('#recP').onclick=()=>{const id=tape.id;if(!orig())return;delete RC[id].full;if(el.duration>720)return toast('אפשר להפריד שיר באורך של עד 12 דקות');stemJob(id,async say=>separate(await decode(MEM[id]||await recGet(id)),say))};
 /* הפרדה מלאה עם AI, בתוך המכשיר: HT-Demucs (שירה, גיטרה, פסנתר, בס, תופים ושאר הכלים) רץ ב-Web Worker מתוך הקבצים של האתר עצמו (sep/).
    המודל (כ-60MB) יורד פעם אחת מהאתר ונשמר במכשיר, והשיר לא נשלח לשום מקום. מצב השרת (/api) נשאר בקוד, אבל לא נבחר אוטומטית. */
@@ -733,22 +821,46 @@ const aiJson=async(u,o)=>{let r;try{r=await fetch(u,o)}catch{throw aiErr('אין
 (()=>{try{$('#aiT').textContent=AIT_LOCAL;$('#aiB').hidden=false;$('#aiT').hidden=false;$('#recP').classList.remove('gold')}catch{}})();
 /* האתר יושב על שרת משלו (cloud/ במאגר): ההפרדה עוברת לשם לבד. בתוך Claude הדף לא יכול לפנות לשרתים, ולכן שם נשארים במכשיר */
 if(/^https?:$/.test(location.protocol)&&!/claude/.test(location.hostname))fetch('/api/stems/engine',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.ready){AI.mode='server';$('#aiT').textContent='הפרדה מלאה עם AI בשרת של האתר: שירה, תופים, בס, גיטרה, פסנתר ושאר הכלים. השיר נשלח לשרת, מופרד, ונמחק משם אחרי שעה.'}}).catch(()=>{});
-let sepW=null,sepLock=null;
+let sepW=null,sepLock=null,sepOn=0,sepHid=0;
+/* 30.12: the same for the AI separation, which can take a quarter of an hour on a phone: the screen lock comes back with the page, and whoever looked away
+   for a few seconds is told that the separation went on and how to keep it from stopping */
+document.addEventListener('visibilitychange',()=>{if(!sepOn)return;if(document.visibilityState==='hidden'){sepHid=Date.now();return}
+ if(!sepLock||sepLock.released){try{navigator.wakeLock?.request('screen').then(w=>{if(sepOn)sepLock=w;else w.release()},()=>{})}catch{}}
+ if(sepHid&&Date.now()-sepHid>3000)toast('ההפרדה ממשיכה. כדי שלא תיעצר, השאר את האתר פתוח והמסך דולק עד הסוף');sepHid=0});
 const sepHas=()=>new Promise(ok=>{try{const r=indexedDB.open('mis-sep',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onerror=()=>ok(false);r.onsuccess=()=>{const d=r.result;try{const q=d.transaction('f','readonly').objectStore('f').getKey('htdemucs6-h-2');q.onsuccess=()=>{d.close();ok(q.result!==undefined)};q.onerror=()=>{d.close();ok(false)}}catch{d.close();ok(false)}}}catch{ok(false)}});
-async function aiLocal(f,say,id){const tries=+load('aiX',0)||0;save('aiX',tries+1);try{const r=await aiRun(f,say,id);save('aiX',0);return r}catch(e){if(e&&e.net)save('aiX',tries);throw e}}
-async function aiRun(f,say,id){
+async function aiLocal(f,say,id){const tries=+load('aiX',0)||0;save('aiX',tries+1);try{let r;try{r=await aiRun(f,say,id)}catch(e){if(!(e&&e.par&&!e.net))throw e;r=await aiRun(f,say,id,1)}/* שני המנועים נכשלו יחד (למשל זיכרון): פעם אחת עם מנוע אחד */save('aiX',0);return r}catch(e){if(e&&e.net)save('aiX',tries);throw e}}
+async function aiRun(f,say,id,one){
  let A;try{A=await decAny(f,44100)}catch(e){throw e&&e.ui?e:aiErr('לא הצלחתי לקרוא את קובץ השמע. נסה MP3 או M4A')}
  const i16=async x=>{const o=new Int16Array(x.length);for(let i=0;i<o.length;i++){const v=x[i]*32768;o[i]=v>=32767?32767:v<=-32768?-32768:Math.round(v);if(!(i&1048575))await rest()}return o};
  const L=await i16(A.getChannelData(0)),R=A.numberOfChannels>1?await i16(A.getChannelData(1)):L.slice();A=null;
- try{sepLock=await navigator.wakeLock?.request('screen')}catch{sepLock=null}
- const out=stWriter(id,6);let q=Promise.resolve(),bad=0;
+ sepOn=1;sepHid=0;try{sepLock=await navigator.wakeLock?.request('screen')}catch{sepLock=null}
+ const n=L.length,sig=stSig(L,R),STR=257985,F2=88200;/* STR: צעד המקטעים של המודל, STRIDE ב-sep/sep.js */
+ let go=await stGo(id,sig,6),k0=0,skip=0;if(go){k0=Math.floor(go.p*F2/STR);if(k0<2||k0*STR>=n)go=null}if(!go){k0=0;await stWipe(id,ST[id]?(await idb('readonly',s=>s.get(id+':s')).catch(()=>null))?.g||'':'','',1)}else skip=go.p*F2-k0*STR;
+ const out=stWriter(id,6,44100,go);let q=Promise.resolve(),bad=0,pD=go?go.p:0,full=0;if(go)toast('ממשיך את ההפרדה מהמקום שבו היא נעצרה');
+ /* 30.12: במחשב עם 4 ליבות או יותר (ובלי כרטיס גרפי שמריץ את המודל), שני מנועים מפרידים יחד: הראשון את החצי הראשון של השיר והשני את החצי השני.
+    השני מתחיל רק אחרי שהמודל כבר נשמר במכשיר, כך שהוא לא יורד פעמיים. התוצאה זהה בדיוק להפרדה במנוע אחד, בערך בחצי מהזמן */
+ const mob=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent||'')||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform||'')),dm=navigator.deviceMemory;
+ const ios=/iPhone|iPad|iPod/i.test(navigator.userAgent||'')||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform||''));
+ const two=!one&&!mob&&(navigator.hardwareConcurrency||1)>=4&&(dm===undefined||dm>=8)&&n-k0*STR>=44100*45;
+ const L2=two?L.slice():null,R2=two?R.slice():null;
  try{return await new Promise((ok,no)=>{let w;try{w=sepW||(sepW=new Worker('sep/sep.js'))}catch{sepW=null;return no(aiErr('הדפדפן לא הצליח להפעיל את מנוע ה-AI. נסה ב-Safari או ב-Chrome מעודכנים'))}
-  const end=()=>{w.onmessage=null;w.onerror=null};
-  w.onmessage=e=>{const m=e.data||{};if(m.t==='p')say(Math.max(.01,Math.min(.99,m.x)));else if(m.t==='blk')q=q.then(async()=>{if(bad)return;try{for(let c=0;c<m.s.length;c++)await out.add(c,m.s[c])}catch{bad=1;end();try{w.terminate()}catch{}sepW=null;no(aiErr('אין מספיק מקום במכשיר לשמור את הכלים. פנה מקום ונסה שוב'))}});else if(m.t==='done')q.then(async()=>{if(bad)return;end();try{w.terminate()}catch{}sepW=null;/* gives the memory of the model back */say(1);ok({st:await out.end(),ch:m.ch,e:'ai'})}).catch(no);else if(m.t==='err'){end();if(m.code!=='download'){try{w.terminate()}catch{}sepW=null}
-   no(Object.assign(aiErr(m.code==='download'?'לא הצלחתי להוריד את מודל ה-AI. בדוק את האינטרנט ונסה שוב':m.code==='runtime'?'לא הצלחתי לטעון את מנוע ה-AI. נסה לרענן את הדף':'המכשיר לא הצליח להריץ את מודל ה-AI על השיר הזה. נסה שיר קצר יותר, או במחשב'),{net:m.code==='download'||m.code==='runtime'}))}};
-  w.onerror=e=>{try{e.preventDefault()}catch{}end();try{w.terminate()}catch{}sepW=null;no(aiErr('מנוע ה-AI נעצר. ייתכן שאין מספיק זיכרון. נסה שיר קצר יותר, או סגור לשוניות אחרות'))};
-  w.postMessage({t:'run',L,R,ort:window.MS_ORT},[L.buffer,R.buffer])})}
- catch(e){bad=1;out.drop();throw e}finally{try{await sepLock?.release()}catch{}sepLock=null}}
+  let w2=null,cA=k0,cB=0,T=k0?Math.ceil(n/STR):0,aDone=0,bDone=0,bq=[],ch=null,fin=0;
+  const end=()=>{w.onmessage=null;w.onerror=null;if(w2){w2.onmessage=null;w2.onerror=null}};
+  const kill2=()=>{if(w2){try{w2.terminate()}catch{}w2=null}};
+  const fail=e=>{if(fin)return;fin=1;bad=1;if(w2||par)e.par=1;end();kill2();no(e)};let par=0;
+  const put=s=>q=q.then(async()=>{if(bad)return;try{if(skip){const m=Math.min(skip,s[0].length/2);skip-=m;s=s.map(x=>x.subarray(m*2))}for(let c=0;c<s.length;c++)await out.add(c,s[c]);const p=out.parts();if(p>pD){await idb('readwrite',o=>o.put({v:1,g:out.g,p,N:6,sig},id+':r'));pD=p;save('aiX',0)}}catch{full=1;bad=1;end();kill2();try{w.terminate()}catch{}sepW=null;if(!fin){fin=1;no(aiErr('אין מספיק מקום במכשיר לשמור את הכלים. פנה מקום ונסה שוב'))}}});
+  const finish=()=>{if(fin||!aDone||(w2&&!bDone))return;fin=1;q.then(async()=>{if(bad)return;end();try{w.terminate()}catch{}sepW=null;kill2();/* gives the memory of the model back */say(1);ok({st:await out.end(),ch,e:'ai'})}).catch(no)};
+  const prog=m=>{if(m.c!==undefined&&m.T)T=m.T;if((w2||k0)&&T)say(Math.max(.01,Math.min(.99,.3+.7*(cA+cB)/T)));else say(Math.max(.01,Math.min(.99,m.x)))};
+  const errOf=m=>Object.assign(aiErr(m.code==='download'?'לא הצלחתי להוריד את מודל ה-AI. בדוק את האינטרנט ונסה שוב':m.code==='runtime'?'לא הצלחתי לטעון את מנוע ה-AI. נסה לרענן את הדף':'המכשיר לא הצליח להריץ את מודל ה-AI על השיר הזה. נסה שיר קצר יותר, או במחשב'),{net:m.code==='download'||m.code==='runtime'});
+  const startB=k=>{par=1;try{w2=new Worker('sep/sep.js')}catch{w2=null;try{w.terminate()}catch{}sepW=null;return fail(aiErr('מנוע ה-AI נעצר'))}
+   w2.onmessage=e=>{const m=e.data||{};if(m.t==='p'){if(m.c!==undefined)cB=m.c;prog(m)}else if(m.t==='blk'){if(aDone)put(m.s);else bq.push(m.s)}else if(m.t==='done'){bDone=1;finish()}else if(m.t==='err'){try{w.terminate()}catch{}sepW=null;fail(errOf(m.code==='download'?{code:'error'}:m))}};
+   w2.onerror=e=>{try{e.preventDefault()}catch{}try{w.terminate()}catch{}sepW=null;fail(aiErr('מנוע ה-AI נעצר. ייתכן שאין מספיק זיכרון. נסה שיר קצר יותר, או סגור לשוניות אחרות'))};
+   w2.postMessage({t:'run',L:L2,R:R2,from:k-1,gpu:false,ort:window.MS_ORT},[L2.buffer,R2.buffer])};
+  w.onmessage=e=>{const m=e.data||{};if(m.t==='p'){if(m.c!==undefined)cA=k0+m.c;prog(m)}else if(m.t==='ep'){if(two&&m.ep==='wasm'&&!w2)w.postMessage({t:'half',n})}else if(m.t==='lim'){if(m.k>0&&!w2)startB(m.k)}else if(m.t==='blk')put(m.s);else if(m.t==='done'){ch=m.ch;aDone=1;const b=bq;bq=[];b.forEach(put);finish()}else if(m.t==='err'){end();if(m.code!=='download'){try{w.terminate()}catch{}sepW=null}const x=errOf(m);if(w2||par)x.par=1;kill2();if(!fin){fin=1;bad=1;no(x)}}};
+  w.onerror=e=>{try{e.preventDefault()}catch{}try{w.terminate()}catch{}sepW=null;fail(aiErr('מנוע ה-AI נעצר. ייתכן שאין מספיק זיכרון. נסה שיר קצר יותר, או סגור לשוניות אחרות'))};
+  /* באייפון ובאייפד המנוע רץ על המעבד: איטי יותר מהכרטיס הגרפי, אבל הדפדפן שם סוגר דף שהמודל ממלא לו את זיכרון הגרפיקה. גם אחרי ניסיון שלא הסתיים */
+  w.postMessage({t:'run',L,R,from:k0?k0-1:0,gpu:ios||(+load('aiX',0)||0)>1?false:undefined,ort:window.MS_ORT},[L.buffer,R.buffer])})}
+ catch(e){bad=1;if(full||!pD)await stWipe(id,'',out.g).then(()=>idb('readwrite',s=>s.delete(id+':r'))).catch(()=>{});/* אחרת: מה שכבר הופרד נשאר, והניסיון הבא ממשיך ממנו */throw e}finally{sepOn=0;try{await sepLock?.release()}catch{}sepLock=null}}
 /* גשר לאולפן ולספרייה (studio.js), שנטענים כקובץ נפרד */
 window.MSst={onUi:null,esc,toast,state:()=>({id:P.song.id,title:P.song.title,stems:tape.ok&&tape.id===P.song.id&&ST[P.song.id]||null,rec:tape.ok&&tape.id===P.song.id,busy:!!busy}),
  source:async()=>{const id=P.song.id,b=MEM[id+':s']||await recGet(id+':s');if(!b)throw Error('no stems');return stOpen(b)},
@@ -759,7 +871,7 @@ window.MSst={onUi:null,esc,toast,state:()=>({id:P.song.id,title:P.song.title,ste
  songs:()=>all(),
  /* מה שמכונת ההופעות צריכה מהנגן. יחידות: שניות בהקלטה, פעמות בלהקה */
  eng:{ctx:()=>audio(),lat:()=>orig()?psLat():0,P:()=>P,rec:()=>!!orig(),ready:()=>orig()?useB:sReady,out:()=>{audio();return outN()},anc:()=>RC[P.song.id]?.a||[],
-  setAnc:a=>{const r=RC[P.song.id];if(!r)return;r.a=a;save('rec',RC);last={};paint()},
+  setAnc:a=>{const r=RC[P.song.id];if(!r)return;r.a=a;r.as={m:1};save('rec',RC);last={};paint()},
   now:()=>orig()?el.currentTime:beat(),len:()=>orig()?el.duration||0:P.b.total,rate:()=>orig()?P.speed:bps(),beat,beatAt:t=>bAt(t),spb,
   /* the moment (in the ac clock) at which song position u is heard; null while the sound is still being loaded */
   at:u=>orig()?(useB?(BE.tm&&BE.st<1e11?BE.st+(u-BE.off)/BE.rate:null):ac.currentTime+(u-el.currentTime)/P.speed):P.on?P.t0+(u-P.beat0)/bps():null,
@@ -772,7 +884,7 @@ window.MSst={onUi:null,esc,toast,state:()=>({id:P.song.id,title:P.song.title,ste
   go:(id,m)=>go(id,m||'b'),lists:()=>lists,find,wake,eff:k=>eff(k),vol:(k,v)=>{mix[k].v=v;save('mix',mix);gains();mixUi()},stage:STEMS,speed:v=>speed(v)},
  library:()=>Object.keys(RC).map(id=>{const s=find(id);return s&&{id,title:s.title,artist:s.artist||'',file:RC[id].name||'',stems:!!ST[id]}}).filter(Boolean),
  newSong:title=>{const n={id:'n'+Date.now().toString(36)+Math.floor(Math.random()*1296).toString(36),title,artist:'',key:'Am',bpm:90,style:'ballad',x:1,text:'בית:\n[Am]'};notes.unshift(n);keepN();return n},
- attach:async(id,f)=>{await recPutBuf(id,f);stWipe(id);await idb('readwrite',s=>s.delete(id+':s'));delete MEM[id];delete MEM[id+':s'];delete ST[id];save('recst',ST);RC[id]={name:f.name,on:1,a:RC[id]?.a||[]};save('rec',RC);if(tape.id===id)tape={id:null,ok:false,url:tape.url}}};
+ attach:async(id,f)=>{await recPutBuf(id,f);stWipe(id);await idb('readwrite',s=>s.delete(id+':s'));delete MEM[id];delete MEM[id+':s'];delete ST[id];save('recst',ST);RC[id]={name:f.name,on:1,a:RC[id]?.as&&!RC[id].as.m?[]:RC[id]?.a||[]};save('rec',RC);if(tape.id===id)tape={id:null,ok:false,url:tape.url}}};
 $('#aiB').onclick=()=>{const id=tape.id;delete RC[id]?.full;if(!orig()||!AI.ok)return;if(el.duration>900)return toast('הפרדה מלאה אפשרית לשיר באורך של עד 15 דקות');
  stemJob(id,async say=>{let f=MEM[id];try{f=f||await recGet(id)}catch{}if(!f)throw aiErr('הקובץ המלא לא נמצא. צרף אותו שוב');if(AI.mode==='local')return aiLocal(f,say,id);
   say(.02);const up=await aiJson('/api/uploads',{method:'POST',headers:{'Content-Type':f.type||'application/octet-stream','X-File-Name':encodeURIComponent(f.name||'song')},body:f});
@@ -1219,7 +1331,7 @@ let exB=0,exU='';
 const exEn=()=>document.documentElement.lang==='en';
 function exInfo(){const S=STEMS.filter(([k])=>eff(k)<.01).map(([,n])=>n),q=(a,b)=>`<span><span>${a}</span> <b class="ltr">${esc(b)}</b></span>`,sp=bps(),ci=$('#exC').checked?P.b.CN:0,sec=Math.round(.25+ci*P.b.CS/sp+rTotal()/sp+3);
  $('#exI').innerHTML=`<span><b><bdi>${esc(P.song.title||'')}</bdi></b></span>`+q('סולם',chN(P.b.key))+q('מהירות',Math.round(P.speed*100)+'%')+q('אורך',Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'))+`<span><span>מושתק:</span> <b>${S.length?S.map(n=>`<span>${esc(n)}</span>`).join(', '):'<span>כלום</span>'}</b></span>`;return sec}
-function exOpen(){if(!P.b||!P.b.bars.length){toast('אין עדיין אקורדים לנגן');return}if(P.on)pause();const D=$('#exD');$('#exC').checked=!!PF.count;$('#exM').checked=!!click;$('#exW').hidden=!orig();$('#exR').textContent='';$('#exP').hidden=true;$('#exO').hidden=true;$('#exMo').hidden=true;$('#exG').hidden=false;$('#exG').disabled=false;exInfo();D.showModal()}
+function exOpen(){if(!P.b||!P.b.bars.length){toast('אין עדיין אקורדים לנגן');return}if(P.on)pause();const D=$('#exD');$('#exC').checked=!!PF.count;$('#exM').checked=!!click;$('#exW').hidden=!orig();if(orig())exOgInfo();$('#exOg').disabled=false;$('#exR').textContent='';$('#exP').hidden=true;$('#exO').hidden=true;$('#exMo').hidden=true;$('#exG').hidden=false;$('#exG').disabled=false;exInfo();D.showModal()}
 const wav44=(B)=>{const C=2,N=B.length,SR=B.sampleRate,L=B.getChannelData(0),R=B.numberOfChannels>1?B.getChannelData(1):L;let pk=0;for(let i=0;i<N;i++){const a=Math.abs(L[i]),b=Math.abs(R[i]);if(a>pk)pk=a;if(b>pk)pk=b}const g=pk>.98?.98/pk:1,d=new Int16Array(N*C);for(let i=0;i<N;i++){d[i*2]=Math.max(-32768,Math.min(32767,L[i]*g*32767));d[i*2+1]=Math.max(-32768,Math.min(32767,R[i]*g*32767))}
  const h=new DataView(new ArrayBuffer(44)),w=(o,t)=>[...t].forEach((c,i)=>h.setUint8(o+i,c.charCodeAt(0)));w(0,'RIFF');h.setUint32(4,36+d.byteLength,true);w(8,'WAVEfmt ');h.setUint32(16,16,true);h.setUint16(20,1,true);h.setUint16(22,C,true);h.setUint32(24,SR,true);h.setUint32(28,SR*C*2,true);h.setUint16(32,C*2,true);h.setUint16(34,16,true);w(36,'data');h.setUint32(40,d.byteLength,true);return new Blob([h,d],{type:'audio/wav'})};
 async function exRender(cnt,met,say){audio();if(!sReady){await Promise.race([sload(),new Promise(r=>setTimeout(r,15000))]);sReady=true}
@@ -1239,6 +1351,38 @@ async function exGo(){if(exB)return;exB=1;const G=$('#exG'),R=$('#exR'),Pb=$('#e
  catch(e){R.textContent=e&&e.ui||'לא הצלחתי ליצור את הקובץ. נסה שוב, או שיר קצר יותר'}finally{exB=0;G.disabled=false;Pb.hidden=true}}
 act.bEx=exOpen;$('#exG').onclick=exGo;$('#exQ').onclick=()=>$('#exD').close();$('#exD').onchange=e=>{if(e.target.closest('#exC,#exM')){exInfo();$('#exO').hidden=true;$('#exMo').hidden=true;$('#exG').hidden=false}};
 $('#exS').onclick=async()=>{const f=$('#exS')._f;try{if(!f||!navigator.canShare||!navigator.canShare({files:[f]}))throw 0;await navigator.share({files:[f],title:f.name})}catch(er){if(er&&er.name==='AbortError')return;toast('השליחה לא זמינה כאן. שמור את הקובץ ושלח אותו')}};
+/* ---------- "קובץ מהשיר המקורי": the recording the person attached, rendered on the device to a WAV with what they hear in the site:
+   the mixer (an instrument that is muted or turned down is quieter in the file too, with the same sums as rgain), the lowered vocals,
+   the key (pshift.js, with the natural voice colour) and the speed. For playing along without the site. Their own file; it never leaves the device. No new storage key ---------- */
+const exOgSet=()=>{const S=stm(),rate=P.speed||1,pr=PF.rp&&P.tr?2**(P.tr/12):1;return{S:S&&useB?S:null,rate,pr,ratio:pr/rate}};
+function exOgInfo(){const{S,rate,pr}=exOgSet(),nm=k=>(STEMS.find(([x])=>x===k)||[,k])[1],q=(a,b)=>`<span><span>${a}</span> <b class="ltr">${esc(b)}</b></span>`,w=(a,L)=>`<span><span>${a}</span> <b>${L.map(n=>`<span>${esc(n)}</span>`).join(', ')}</b></span>`;
+ let h=(pr!==1?q('סולם',chN(P.b.key)+' ('+(P.tr>0?'+':'')+P.tr+')'):'<span><span>סולם</span> <b>כמו בהקלטה</b></span>')+q('מהירות',Math.round(rate*100)+'%');
+ if(S){const off=S.filter(k=>eff(k)<.01).map(nm),low=S.filter(k=>{const e=eff(k);return e>=.01&&e<.75}).map(nm);h+=off.length?w('מושתק:',off):'';h+=low.length?w('מונמך:',low):'';if(!off.length&&!low.length)h+='<span>כל הכלים בעוצמה מלאה</span>'}
+ else h+=vox?'<span>השירה מונמכת</span>':'<span>השיר כמו שהוא, בלי הפרדה לכלים</span>';$('#exOI').innerHTML=h}
+async function exOgRender(say){audio();const id=tape.id;if(!orig()||!id)throw Object.assign(Error('none'),{ui:'צרף קודם את השיר המקורי'});const{S,rate,ratio}=exOgSet(),tick=()=>new Promise(r=>setTimeout(r,0));let L,R,SR;
+ if(S){try{await BE.ready}catch{}if(!BE.buf)throw Object.assign(Error('stems'),{ui:'לא הצלחתי לקרוא את הכלים מהמכשיר. נגן את השיר פעם אחת ונסה שוב'});
+  const C=BE.C,n=BE.n,O=!!(BE.og&&(C-2===S.length||C-2===S.length*2)),Cs=O?C-2:C,two=Cs===S.length*2;SR=BE.R;if(n/SR/rate>900)throw Object.assign(Error('long'),{ui:'אפשר ליצור קובץ באורך של עד 15 דקות'});
+  const g=S.map(k=>{const e=eff(k)**1.5;return O?e-1:e*(two?1.4:.99)}),F=SR*4;L=new Float32Array(n);R=new Float32Array(n);
+  for(let a=0;a<n;a+=F){const z=Math.min(n,a+F);let d=BE.pcm?BE.pcm.subarray(a*C,z*C):BE.rd(a,z);if(d.then)d=await d;
+   for(let p=a,j=0;p<z;p++,j+=C){let l=0,r=0;for(let i=0;i<g.length;i++){const G=g[i];if(!G)continue;if(two){l+=d[j+2*i]*G;r+=d[j+2*i+1]*G}else{const v=d[j+i]*G;l+=v;r+=v}}if(O){l+=d[j+Cs];r+=d[j+Cs+1]}L[p]=l/32768;R[p]=r/32768}
+   say(.35*z/n);await tick()}}
+ else{let f=MEM[id];if(!f)try{f=await recGet(id)}catch{}if(!f)throw Object.assign(Error('file'),{ui:'לא מצאתי את השיר המקורי במכשיר. צרף אותו שוב'});const B=await decAny(f,44100);SR=B.sampleRate;if(B.duration/rate>900)throw Object.assign(Error('long'),{ui:'אפשר ליצור קובץ באורך של עד 15 דקות'});L=B.getChannelData(0);R=B.numberOfChannels>1?B.getChannelData(1):L;say(.2)}
+ const ps=Math.abs(ratio-1)>1e-4;if(!ps&&rate===1&&(S||!vox)){say(1);return wav44({length:L.length,sampleRate:SR,numberOfChannels:2,getChannelData:c=>c?R:L})}
+ /* the same path as playing: the song read faster or slower (pitch moves with it), pshift.js brings the pitch to the chosen key; the vocals lowered with the same nodes as graph() */
+ const lat=ps?Math.round(2048+2048/ratio+190):0,N=Math.ceil(L.length/rate),off=new OfflineAudioContext(2,N+lat+128,SR),B=off.createBuffer(2,L.length,SR);B.copyToChannel(L,0);B.copyToChannel(R,1);L=R=null;
+ const s=off.createBufferSource();s.buffer=B;s.playbackRate.value=rate;let nd=s;
+ if(!S&&vox){const sp=off.createChannelSplitter(2),r=off.createGain(),lo=off.createBiquadFilter(),wet=off.createGain();r.gain.value=-1;lo.type='lowpass';lo.frequency.value=150;s.connect(sp);sp.connect(wet,0);sp.connect(r,1);r.connect(wet);s.connect(lo).connect(wet);nd=wet}
+ if(ps){if(!off.audioWorklet||typeof AudioWorkletNode==='undefined')throw Object.assign(Error('ps'),{ui:'הדפדפן הזה לא יכול להעביר את ההקלטה לסולם אחר'});await off.audioWorklet.addModule('pshift.js');
+  const w=new AudioWorkletNode(off,'hk-pshift',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2],channelCount:2,channelCountMode:'explicit',channelInterpretation:'speakers',processorOptions:{r:ratio,f:PF.fm!==false}});nd.connect(w);nd=w}
+ nd.connect(off.destination);s.start(0);const dur=(N+lat)/SR,step=4;let k=1;const arm=()=>{if(k*step>=dur-.05)return;off.suspend(k*step).then(()=>{say(.35+.6*k*step/dur);k++;arm();off.resume()})};arm();
+ const O=await off.startRendering(),A=O.getChannelData(0).subarray(lat,lat+N),Z=O.getChannelData(1).subarray(lat,lat+N);say(1);return wav44({length:A.length,sampleRate:SR,numberOfChannels:2,getChannelData:c=>c?Z:A})}
+async function exOgGo(){if(exB)return;exB=1;const G=$('#exOg'),R=$('#exR'),Pb=$('#exP');G.disabled=true;$('#exG').disabled=true;$('#exO').hidden=true;$('#exMo').hidden=true;Pb.hidden=false;$('#exPb').style.width='0%';R.textContent='יוצר קובץ מהשיר המקורי… 0%';
+ try{const b=await exOgRender(x=>{const p=Math.round(x*100);$('#exPb').style.width=p+'%';R.textContent='יוצר קובץ מהשיר המקורי… '+p+'%'}),{rate,pr}=exOgSet();
+  if(exU)URL.revokeObjectURL(exU);exU=URL.createObjectURL(b);const nm=((P.song.title||'song').replace(/[^\p{L}\p{N} _-]+/gu,'').trim().slice(0,40)||'song')+' - '+(exEn()?'original':'המקורי')+(pr!==1?' '+chN(P.b.key).replace(/[^\w#-]/g,''):'')+(rate!==1?' '+Math.round(rate*100):'')+'.wav';
+  $('#exA').src=exU;const L=$('#exL');L.href=exU;L.download=nm;$('#exS')._f=new File([b],nm,{type:'audio/wav'});$('#exS').hidden=!(navigator.canShare&&navigator.canShare({files:[$('#exS')._f]}));$('#exO').hidden=false;
+  R.textContent='הקובץ מהשיר המקורי מוכן. '+(b.size/1048576).toFixed(1)+'MB';try{$('#exO').scrollIntoView({block:'nearest',behavior:'smooth'})}catch{}}
+ catch(e){console.warn('exOg',e);R.textContent=e&&e.ui||'לא הצלחתי ליצור את הקובץ. נסה שוב, או שיר קצר יותר'}finally{exB=0;G.disabled=false;$('#exG').disabled=false;Pb.hidden=true}}
+$('#exOg').onclick=exOgGo;
 /* ---------- "שמור כקובץ MIDI" (spec: export, so the player's material isn't locked in): the backing band as a Standard MIDI File, format 1.
    One track per instrument that isn't muted (same mix rule as the WAV), GM programs, drums on channel 10, tempo with the chosen speed, the meter, the key,
    section names as markers and chord names as text at each change. The vocal line is never included. Nothing is saved; no new storage key ---------- */

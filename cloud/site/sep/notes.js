@@ -107,7 +107,7 @@
     lib.env.wasm.wasmPaths = { mjs };
     try { importScripts(base + 'gz.js'); lib.env.wasm.wasmBinary = await self.MSwasm(base + 'ort.wasm'); } catch (e) { throw Object.assign(new Error('runtime'), { code: 'runtime' }); }
     const b = await self.MStext(base + 'notes.txt', 230444);
-    return S = await lib.InferenceSession.create(b, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+    return S = await lib.InferenceSession.create(b, { executionProviders: ['wasm'], graphOptimizationLevel: 'all', logSeverityLevel: 3 });
   }
   async function pitched(x, o, say) {
     const s = await session(), W = Math.ceil((x.length + EDGE * HOP) / STEP), T = W * KEEP, fr = new Float32Array(T * 88), on = new Float32Array(T * 88), buf = new Float32Array(WIN);
