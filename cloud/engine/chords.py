@@ -44,12 +44,12 @@ def beats(y):
 
 
 def path(lp, stay):
-    """the best sequence of labels, when each change costs `stay`"""
+    """the best sequence of labels, when a change into step i costs stay[i]"""
     n, k = lp.shape
     s, back = lp[0].copy(), np.zeros((n, k), np.int32)
     for i in range(1, n):
         j = int(s.argmax())
-        go = s[j] - stay
+        go = s[j] - stay[i]
         back[i] = np.where(s >= go, np.arange(k), j)
         s = np.maximum(s, go) + lp[i]
     o = [int(s.argmax())]
@@ -98,8 +98,18 @@ def spell(name, flats):
     return (FLAT[root] if flats and root in FLAT else root) + name[len(root):]
 
 
+def bar_of(o):
+    """beats in a bar (4 or 3) and which beat is the first one: where the chords change"""
+    ch = np.array([i for i in range(1, len(o)) if o[i] != o[i - 1]])
+    if len(ch) < 4:
+        return 4, 0
+    b4 = [((ch % 4 == p).sum() + .4 * (ch % 4 == (p + 2) % 4).sum()) / len(ch) for p in range(4)]
+    b3 = [(ch % 3 == p).sum() / len(ch) for p in range(3)]
+    return (3, int(np.argmax(b3))) if max(b3) > .75 and max(b3) > max(b4) + .1 else (4, int(np.argmax(b4)))
+
+
 def chords(music, drums, model, stay=4.0):
-    """music, drums: mono at 22050. -> {bpm, key, beats:[s], chords:[[start, end, name]]}"""
+    """music, drums: mono at 22050. -> {bpm, key, meter, first, beats:[s], chords:[name of every beat]}"""
     lp, dt = frames(music, model)
     bpm, b = beats(drums + .5 * music)
     end = len(music) / SR
@@ -111,7 +121,16 @@ def chords(music, drums, model, stay=4.0):
     edges = np.append(b, end)
     names, col = simple(lp)
     acc = np.stack([col[max(0, int(u / dt)):max(int(u / dt) + 1, int(v / dt))].mean(0) for u, v in zip(edges[:-1], edges[1:]) if v > u])
-    o = path(acc, stay)
+    # nothing plays: no chord
+    e = np.array([np.sqrt((music[int(u * SR):int(v * SR) + 1] ** 2).mean() + 1e-12) for u, v in zip(edges[:-1], edges[1:]) if v > u])
+    quiet = e < .03 * np.percentile(e, 90)
+    acc[quiet] = -30
+    acc[quiet, 0] = 0
+    o = path(acc, np.full(len(acc), stay))
+    # chords mostly change on the first beat of a bar, sometimes in its middle: found once, then used
+    m, p = bar_of(o)
+    pos = (np.arange(len(acc)) - p) % m
+    o = path(acc, np.where(pos == 0, stay * .7, np.where((pos == 2) & (m == 4), stay * 1.2, stay * 2.2)))
     ev = []
     for u, v, k in zip(edges[:-1], edges[1:], o):
         if ev and ev[-1][2] == names[k]:
@@ -120,8 +139,8 @@ def chords(music, drums, model, stay=4.0):
             ev.append([float(u), float(v), names[k]])
     r, mi = key_of([(c, v - u) for u, v, c in ev])
     flats = (r, mi) in {(5, 0), (10, 0), (3, 0), (8, 0), (1, 0), (2, 1), (7, 1), (0, 1), (5, 1), (10, 1), (3, 1)}
-    return {"bpm": round(bpm), "key": spell(ROOTS[r], flats) + ("m" if mi else ""), "beats": [round(float(x), 3) for x in b],
-            "chords": [[round(u, 3), round(v, 3), spell(c, flats) if c != "N" else "N"] for u, v, c in ev]}
+    return {"bpm": round(bpm), "key": spell(ROOTS[r], flats) + ("m" if mi else ""), "meter": m, "first": p,
+            "beats": [round(float(x), 3) for x in b], "chords": [spell(names[k], flats) if k else "N" for k in o]}
 
 
 if __name__ == "__main__":
@@ -129,4 +148,4 @@ if __name__ == "__main__":
     t = time.time()
     y = librosa.load(sys.argv[1], sr=SR, mono=True)[0]
     r = chords(y, y, Path(__file__).parent / "chords.onnx")
-    print(r["bpm"], r["key"], round(time.time() - t), "s", " ".join(c for _, _, c in r["chords"]))
+    print(r["bpm"], r["key"], r["meter"], r["first"], round(time.time() - t), "s", " ".join(r["chords"]))
