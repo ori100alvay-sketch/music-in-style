@@ -16,3 +16,5 @@ The installed app (`cloud/site/desk.js`) runs `site_job.py` on the person's own 
   fingerprint, and `check.py` measures the speed at the end. Tried in full on the laptop, in a separate folder.
 - Tried on 6 studio songs and left out: listening twice with the same network (+0.1 dB at most, twice the time), MVSep Mega cut to 4 s windows (worse),
   a second four-part network (worse, also as a small part of the mean).
+- Guitar and keys, measured on 12 real multitrack songs (musetric/multitracks-dev, CC BY): guitar 8.9 dB, piano 6.1 dB with the six-instrument network.
+  A network made only for guitar and piano was worse (7.4 and 3.1 dB), and did not help as a part of the mean. An organ goes to "other", not to the piano.
