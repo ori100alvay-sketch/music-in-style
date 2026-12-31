@@ -25,8 +25,10 @@ class Net(torch.nn.Module):
         return getattr(self, k.replace(".", "_"))
 
     def norm(self, x, k):
+        # divided by the largest value first: in half precision the squares of a quiet or a loud moment do not fit
         g = self.w(k)
-        return x / torch.sqrt((x * x).sum(-1, keepdim=True)).clamp(min=1e-12) * (g * g.shape[0] ** .5)
+        x = x / x.abs().amax(-1, keepdim=True).clamp(min=1e-6)
+        return x / torch.sqrt((x * x).sum(-1, keepdim=True)).clamp(min=1e-3) * (g * g.shape[0] ** .5)
 
     def lin(self, x, k, bias=True):
         return F.linear(x, self.w(k + ".weight"), self.w(k + ".bias") if bias else None)
