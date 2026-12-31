@@ -12,3 +12,7 @@ The installed app (`cloud/site/desk.js`) runs `site_job.py` on the person's own 
 - Second pass (`engine.Polish`): when no song waits, the voice is made again as the mean of three networks, and what is left goes to the instruments that
   sound at that moment. Measured on 6 studio songs: voice +0.8 dB, the song without the voice +0.8 dB, better in every song. It needs `models/voice.onnx`
   (BS-Roformer-Resurrection) and `models/ep.onnx` (ep317, 1336 frames), made with `export_roformer.py`. Their weights have no stated licence, so they are not kept here.
+- A new Windows computer: `irm <raw address of install.ps1> | iex` in PowerShell. Everything goes into `MusicInStyle\stems-pro`, the files are checked by
+  fingerprint, and `check.py` measures the speed at the end. Tried in full on the laptop, in a separate folder.
+- Tried on 6 studio songs and left out: listening twice with the same network (+0.1 dB at most, twice the time), MVSep Mega cut to 4 s windows (worse),
+  a second four-part network (worse, also as a small part of the mean).

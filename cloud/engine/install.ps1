@@ -65,6 +65,8 @@
     }
 
     Show-Step 5 'Hebrew words (1.6 GB)'
+    New-Item -ItemType Directory -Force (Join-Path $m 'words') | Out-Null
+    Get-Part "$hf/ivrit-ai/whisper-large-v3-turbo-ct2/resolve/72ad623a37947395efcc3933132353790e5a12f5/model.bin" (Join-Path $m 'words\model.bin') 'DB2A2265AA012C16C7DB9EDDA3D699C99F984EFDD3F2E22A72A8CE7E9720F3A2'
     & $py (Join-Path $p 'get_words_model.py'); Assert-Exit 'The words network could not be downloaded'
 
     Show-Step 6 'The separation network (350 MB)'  # last: the app takes the engine as ready when this file is there
