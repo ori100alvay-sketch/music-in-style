@@ -13,7 +13,7 @@
 'use strict';
 (function () {
   const SR = 44100, SEG = Math.floor(7.8 * SR), NFFT = 4096, HL = 1024, FR = 2048, PAD = 1536;
-  const OVERLAP = 0.25, STRIDE = Math.floor((1 - OVERLAP) * SEG);
+  const STRIDE = 292383; /* 6.63 s; the chunks (SEG) overlap by 15%: measured the same quality as 25%, in fewer steps */
   /* model output order, and the app's names for them (the app calls "the rest" strings) */
   const SRC = ['drums', 'bass', 'other', 'vocals', 'guitar', 'piano'];
   const OUT_CH = ['vocals', 'guitar', 'piano', 'bass', 'drums', 'strings'], PURE = [3, 4, 5, 1, 0]; /* the last one is made from what is left */

@@ -185,3 +185,33 @@ html a.lk,html .lk{min-height:24px}
 #recKd .kdT{display:block;margin-top:6px}
 #recKd .kdA{display:block}
 #recKd .kdA:not(:first-child){margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+
+/* 31.12: כרטיס ההפרדה: מה קורה עכשיו, כמה נשאר, ומאיפה אפשר כבר לכבות כלים */
+#sepC{display:grid;gap:8px;padding:14px 16px;border:1px solid var(--line);border-radius:18px;background:var(--p1)}
+#sepC[hidden]{display:none}
+#sepC .spH b{font-weight:500;font-size:16px;color:var(--ink)}
+#sepC .spB{height:6px;border-radius:3px;background:var(--line);overflow:hidden;display:none}
+#sepC.run .spB{display:block}
+#sepC .spB i{display:block;height:100%;width:0;background:var(--mt,#9bbfbd);border-radius:3px;transition:width .4s}
+#sepC .btn{min-height:44px;justify-self:start}
+#sepC .btn[hidden]{display:none}
+#recMo>summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--soft);list-style:none}
+#recMo>summary::-webkit-details-marker{display:none}
+#recMo>summary::after{content:'';width:8px;height:8px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg) translate(-2px,-2px);transition:transform .2s}
+#recMo[open]>summary::after{transform:rotate(225deg) translate(-2px,-2px)}
+#recMo[open]{display:grid;gap:12px}
+#song.orig #recC{display:none}
+/* 31.12: מסך הפלייבק: קודם מה קורה עם השיר, אחר כך האקורד, הכלים, ורק בסוף האפשרויות */
+#song[data-mode=p] #sepC{order:-2}
+#song[data-mode=p] #recS{order:5}
+#song[data-mode=p]:not(.orig) #recS{display:none}
+@media(max-width:640px){
+  html body #song[data-mode=p] #mbRow .tabs,html body #song[data-mode=p] #mbMo{display:none}
+  html #song[data-mode=p] .side{gap:12px}
+  html #song.orig[data-mode=p] .side .c .n span{display:none}
+}
+/* נגן נמוך: הגל הוא גם פס המיקום (הקשה או גרירה קופצות), והסמנים מופיעים עם "תרגול" */
+html #song:has(#more[hidden]) #wfMk{display:none}
+html #song #wfX:not([hidden])+#pos{position:absolute;width:1px;height:1px;min-height:0;margin:0;opacity:0;overflow:hidden;clip-path:inset(50%)}
+html #song #wfX:not([hidden]){height:40px}
+@media(min-width:641px){html #song[data-mode=p] #sX{display:none}html body #toast{top:calc(70px + env(safe-area-inset-top));bottom:auto}}

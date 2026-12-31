@@ -128,7 +128,7 @@ async function wavs(say) {
 $('#stWv').onclick = async e => { if (!R) return; const b = e.currentTarget; b.disabled = true; try { const z = await wavs(x => { b.textContent = Math.round(x * 100) + '%'; }); save(z, fname('WAV.zip')); M.toast(T('הקובץ מוכן: WAV לכל כלי, מתחילים יחד עם ה-MIDI', 'The file is ready: a WAV for each instrument, starting together with the MIDI')); } catch (er) { M.toast(T('לא הצלחתי ליצור את הקובץ', 'I could not create the file')); } b.disabled = false; b.textContent = 'WAV'; };
 
 /* the button next to the separation buttons; and open by itself when a separation that was asked for from here ends */
-const B = document.createElement('button'); B.type = 'button'; B.className = 'btn gold'; B.id = 'stGo'; B.onclick = () => open(); const row = $('#aiB'); row.parentNode.insertBefore(B, row);
+const B = document.createElement('button'); B.type = 'button'; B.className = 'btn gold'; B.id = 'stGo'; B.onclick = () => open(); const row = $('#recCo') || $('#aiB'); row.parentNode.insertBefore(B, row);
 const B2 = document.createElement('button'); B2.type = 'button'; B2.className = 'btn nc'; B2.id = 'stGo2'; B2.onclick = () => open(); const sy = $('#bSy'); if (sy) sy.before(B2);
 M.onUi = () => { const s = M.state(); setT(B, s.stems ? T('פתח באולפן: כל כלי וכל תו', 'Open the studio: every instrument, every note') : T('פרק את השיר לאולפן', 'Take the song apart in the studio')); setT(B2, T('אולפן', 'Studio')); B2.hidden = !s.rec; B.disabled = B2.disabled = s.busy; if (want && !s.busy && s.stems && !D.open) { want = false; setTimeout(open, 50); } }; M.onUi();
 

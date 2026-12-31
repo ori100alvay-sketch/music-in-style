@@ -3,7 +3,7 @@
    צלילי הכלים (snd) נשמרים בפעם הראשונה שהם נטענים, ומתעדכנים ברקע.
    רק קבצי האתר עצמו עוברים כאן. כל בקשה אחרת עוברת לרשת בלי שינוי. */
 const SC=self.registration.scope,C='hk-off:'+SC;
-const CORE=['index.html','app.js','app.css','songs.js','free2.js','catalog.js','i18n.js','cx.js','pshift.js','sep/gp.js','sep/pack.js','sep/notes.js','sep/notes.txt','sep/gz.js','studio.js','studio.css','show.js','show.css','phone.js','names.js','sync.js','ui.css'];
+const CORE=['index.html','app.js','app.css','songs.js','free2.js','catalog.js','i18n.js','cx.js','pshift.js','vremove.js','colab.js','sep/pack.js','sep/notes.js','sep/notes.txt','sep/gz.js','studio.js','studio.css','show.js','show.css','phone.js','names.js','sync.js','ui.css'];
 const N=(p,n)=>Array.from({length:n},(_,i)=>p+i+'.mp3');
 const SND=[...N('snd/piano/',17),...N('snd/steel/',9),...N('snd/nylon/',9),...N('snd/bass/',9),...N('snd/strings/',13),...N('snd/voice/',7),...'cdfhkors'.split('').map(k=>'snd/drums/'+k+'.mp3'),'snd/LICENSE.md'];
 const rel=u=>{if(!u.href.startsWith(SC))return null;return u.pathname.slice(new URL(SC).pathname.length)};

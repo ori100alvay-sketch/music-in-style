@@ -744,3 +744,49 @@ html.hc svg text{-webkit-text-stroke:0}
 
 /* באנגלית, תיבת "הוסף מילים" בתוך דף שיר עברי נכתבת משמאל לימין (הנקודה בסוף המשפט, הכפתורים משמאל) */
 html[dir=ltr] .sheet .own{direction:ltr}
+
+/* 30.12: מקשי מספרים למיקסר, רמז שמוצג רק כשיש מקלדת ועכבר */
+.kbM{margin:10px 0 0;color:var(--soft)}
+@media (hover:none),(pointer:coarse){.kbM{display:none}}
+/* 31.12: השווה למקור — בזמן ההשוואה המחוונים מעומעמים, כי מה שנשמע הוא השיר המקורי המלא */
+.desk.abO [data-k],.desk.abO [data-mt]{opacity:.42;transition:opacity .25s}
+.desk [data-k],.desk [data-mt]{transition:opacity .25s}
+.btn[data-ab].abOn{border-color:var(--ch);color:var(--ch);background:transparent;box-shadow:0 0 0 1px var(--ch) inset}
+.abR{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin-top:14px}
+.abR[hidden]{display:none}
+.abR .small{flex:1 1 180px;margin:0;color:var(--soft)}
+.exStW{margin-top:14px;padding-top:12px;border-top:1px solid var(--line,rgba(255,255,255,.12))}.exStW .row{flex-wrap:wrap;gap:8px}#exStM:empty{display:none}
+/* 31.12: מפת הגל של השיר המקורי מעל פס המיקום */
+#wfX{display:block;width:100%;height:30px;margin-block:6px -2px;color:var(--ac);cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent}
+#wfX[hidden]{display:none}
+@media (max-width:640px){#wfX{height:26px;margin-block:4px -2px}}
+@media print{#wfX{display:none!important}}
+
+/* 31.12: "לולאה על קטע" בשיר המקורי, בשורת הזמנים מתחת לגל */
+#wfL{position:relative;font:inherit;font-size:13px;line-height:1.2;color:var(--ac2);background:none;border:1px solid var(--line2);border-radius:12px;padding:3px 12px;cursor:pointer;display:inline-flex;gap:6px;align-items:center;max-width:62%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#wfL::after{content:'';position:absolute;inset:-10px -8px}
+#wfL[aria-pressed="true"]{color:var(--ac);border-color:var(--ac)}
+#wfL bdi{font-variant-numeric:tabular-nums}
+#wfL[hidden]{display:none}
+@media print{#wfL{display:none!important}}
+/* סמנים בשיר המקורי */
+#wfMk{display:flex;gap:6px;align-items:center;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;margin:-2px 2px 8px;padding:2px 0;min-width:0;max-width:100%}
+#wfMk::-webkit-scrollbar{display:none}
+#wfMk[hidden]{display:none}
+#wfMk button{font:inherit;font-size:13px;line-height:1.2;background:none;color:var(--ac2);border:1px solid var(--line2);cursor:pointer;min-height:30px;white-space:nowrap;flex:none}
+#wfMk .wfMa{border-radius:12px;padding:3px 12px;font-weight:300}
+#wfMk .wfMa span:first-child{color:var(--ac);font-weight:400}
+#wfMk .wfMc{display:inline-flex;flex:none;border-radius:12px;overflow:hidden;border:1px solid var(--line2)}
+#wfMk .wfMc button{border:0;border-radius:0;padding:3px 10px}
+#wfMk .wfMc button b{color:var(--ac);font-weight:500}
+#wfMk .wfMc bdi{font-variant-numeric:tabular-nums;font-weight:300}
+#wfMk .wfMx{padding:3px 9px!important;color:var(--soft)!important;border-inline-start:1px solid var(--line2)!important}
+#wfMk button:hover,#wfMk button:focus-visible{color:var(--ac);border-color:var(--ac)}
+#wfMk .wfMh{white-space:nowrap;font-size:12px}
+@media (pointer:coarse){#wfMk button{min-height:44px}}
+@media print{#wfMk{display:none!important}}
+/* 31.12: 5 שניות אחורה וקדימה בשיר המקורי, בתחילת שורת הסמנים */
+#wfMk .wfSk{display:inline-flex;flex:none;border-radius:12px;overflow:hidden;border:1px solid var(--line2)}
+#wfMk .wfSk button{border:0;border-radius:0;padding:3px 11px;font-weight:300;font-variant-numeric:tabular-nums;min-width:44px}
+#wfMk .wfSk button+button{border-inline-start:1px solid var(--line2)}
+#wfMk .wfSk button:hover,#wfMk .wfSk button:focus-visible{color:var(--ac)}
