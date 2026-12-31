@@ -795,3 +795,13 @@ html[dir=ltr] .sheet .own{direction:ltr}
 
 /* 31.12: המשך מהמקום שבו ההקלטה נעצרה */
 #lpX{display:flex;justify-content:center;margin:0 0 6px}#lpX[hidden]{display:none}#lpB{min-height:36px;padding-block:4px;font-variant-numeric:tabular-nums;border-color:var(--ch);color:var(--ink);font-weight:300}#lpB::before{content:'';display:inline-block;width:0;height:0;border-block:5px solid transparent;border-left:8px solid var(--ch);margin-inline-end:8px;vertical-align:middle}
+/* 31.12: אקורדים מההקלטה, מתחת לפס הזמן */
+#cxX{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 10px;margin:0 2px 8px;min-width:0;font-weight:300}
+#cxX[hidden]{display:none}
+#cxX .cxL{color:var(--soft);font-size:13px}
+#cxX .cxC{font:inherit;font-weight:300;font-size:22px;line-height:1;color:var(--ch);background:none;border:1px solid var(--line2,rgba(255,255,255,.14));border-radius:12px;min-height:44px;min-width:64px;padding:6px 14px;cursor:pointer;text-shadow:0 0 18px color-mix(in srgb,var(--ch) 45%,transparent)}
+#cxX .cxC:focus-visible{outline:2px solid var(--ac2);outline-offset:2px}
+#cxX .cxN{color:var(--soft);font-size:14px}
+#cxX .cxN bdi{color:var(--ch);opacity:.8}
+#cxX .cxD{flex-basis:100%;display:flex;justify-content:center}
+#cxX .cxD svg{max-width:140px;height:auto}

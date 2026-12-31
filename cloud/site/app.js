@@ -1168,7 +1168,7 @@ $('#rndB').onclick=()=>{const O=[1,2,3,4,6,8,12],n=rCount(P.b,P.song),m=O.find(x
 const latS=()=>PF.lat?PF.lat/1000:ac?Math.min(.5,(ac.outputLatency||0)||(ac.baseLatency||0)):0;
 /* 30.12: אורך השיר המקורי נשאר בתצוגה גם בזמן שהכלים המופרדים נטענים (אז נגן השמע עוד לא יודע את האורך) */
 const tDurC={};function tDur(){const d=el.duration,id=tape.id;if(isFinite(d)&&d>0){tDurC[id]=d;return d}return tDurC[id]||0}
-function paint(){if($('#song').hidden||!$('#held'))return;const b=Math.max(0,beat()-(P.on&&ac&&ac.currentTime>=P.t0?(latS()+(orig()?psLat():0))*bps():0)),bar=P.b.bars.length?P.b.barAt(b):-1,l=lineAt(b);$('#pos').value=orig()?el.currentTime/(el.duration||1)*100:P.b.total?rPos(b)/rTotal()*100:0;wfDraw();rUi();{const o=orig(),cs=o?el.currentTime:rPos(b)/bps(),ts=o?tDur():rTotal()/bps(),f=x=>isFinite(x)&&x>0?Math.floor(x/60)+':'+String(Math.floor(x%60)).padStart(2,'0'):'0:00',c=f(cs),t=f(ts),A=$('#tCur'),Z=$('#tTot');if(A&&A.textContent!==c)A.textContent=c;if(Z&&Z.textContent!==t)Z.textContent=t}$('#held').hidden=!P.held;secUi(l,b);
+function paint(){if($('#song').hidden||!$('#held'))return;const b=Math.max(0,beat()-(P.on&&ac&&ac.currentTime>=P.t0?(latS()+(orig()?psLat():0))*bps():0)),bar=P.b.bars.length?P.b.barAt(b):-1,l=lineAt(b);$('#pos').value=orig()?el.currentTime/(el.duration||1)*100:P.b.total?rPos(b)/rTotal()*100:0;wfDraw();rUi();try{cxUi()}catch{}{const o=orig(),cs=o?el.currentTime:rPos(b)/bps(),ts=o?tDur():rTotal()/bps(),f=x=>isFinite(x)&&x>0?Math.floor(x/60)+':'+String(Math.floor(x%60)).padStart(2,'0'):'0:00',c=f(cs),t=f(ts),A=$('#tCur'),Z=$('#tTot');if(A&&A.textContent!==c)A.textContent=c;if(Z&&Z.textContent!==t)Z.textContent=t}$('#held').hidden=!P.held;secUi(l,b);
  for(const w of els.w){const s=+w.dataset.w;w.classList.toggle('on',P.on&&b>=s&&b<s+1.2&&+w.dataset.g===bar)}
  for(const s of els.st){const x=b%P.b.BL;s.classList.toggle('on',P.on&&x>=+s.dataset.st&&x<+s.dataset.en)}
  for(const n of els.nt)n.style.color=P.on&&b>=+n.dataset.a&&b<+n.dataset.z?'var(--ch)':'';
@@ -1616,46 +1616,62 @@ const tkL=()=>(P.song&&TK[P.song.id])||[];
 const tkKeep=()=>{for(const s in TK)if(!TK[s].length)delete TK[s];save('tk',TK)};
 const tkN=k=>(STEMS.find(x=>x[0]===k)||[0,k])[1];
 const tkMatch=t=>t.key===P.b.key&&Math.abs((t.sp||1)-P.speed)<.001;
-const tkAct=()=>orig()?[]:tkL().filter(t=>t.on&&TKB[t.id]&&tkMatch(t));
+const tkAct=()=>{const o=orig();return tkL().filter(t=>t.on&&TKB[t.id]&&tkMatch(t)&&!!t.org===o)};
+/* 31.12: "להקה מרחוק" גם עם השיר המקורי. עד עכשיו "התחל הקלטה" כיבה את השיר המקורי ועבר ללהקת הליווי, ולכן אי אפשר היה להקליט את עצמך
+   מנגן עם ההקלטה האמיתית ולשמוע אחר כך איך זה יצא. עכשיו, כשהשיר המקורי פועל, ההקלטה מתחילה מהמקום שבו השיר עומד (אחרי הספירה, אם יש),
+   והמקום שלה בהקלטה נמדד לפי השעון של הצליל (t.at, בשניות של ההקלטה, כולל השהיית הרמקול, המיקרופון ושינוי הסולם). בהשמעה היא מתנגנת יחד
+   עם השיר המקורי ונצמדת אליו בכל קפיצה, לולאה, סמן או השהיה (tkOg). בשיר שהופרד לכלים, הכלי שהוקלט מושתק בהקלטה ובהשמעה, כמו בלהקה.
+   הקלטה שנעשתה עם השיר המקורי מתנגנת רק איתו, והקלטה שנעשתה עם להקת הליווי רק עם הלהקה. נשמר בתוך hk.tk (שדות org ו-at), בלי מפתח חדש */
+const tkOS={};
+function tkOg(){const on=!!(ac&&P.on&&!P.rc&&!syn&&orig()),A=on?tkAct():[],ids=new Set(A.map(t=>t.id));
+ for(const id in tkOS)if(id!=='n'&&!ids.has(id)){try{tkOS[id].s.stop()}catch{}delete tkOS[id]}if(!A.length)return;
+ const sp=Math.max(.1,P.speed||1),now=ac.currentTime;let pl=0;try{pl=psLat()||0}catch{}const rt=(el.currentTime||0)-pl*sp;
+ for(const t of A){const B=TKB[t.id],x=(rt-(t.at||0))/sp+(t.o||0)/1000,S=tkOS[t.id];
+  if(S){if(S.sp===sp&&Math.abs(S.off+(now-S.T)-x)<.045)continue;try{S.s.stop(now+.012);S.g.gain.setTargetAtTime(0,now,.003)}catch{}delete tkOS[t.id]}
+  const st=now+.03;let at=st,o=x+.03;if(o>=B.duration-.05)continue;if(o<0){at=st-o;o=0}if(at-now>.6)continue;
+  const s=ac.createBufferSource(),g=ac.createGain();s.buffer=B;g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(1,at+.008);s.connect(g).connect(tkOut(t));live.add(s);s.onended=()=>live.delete(s);s.start(at,o);tkOS[t.id]={s,g,T:st,off:x+.03,sp};tkOS.n=(tkOS.n||0)+1}}
 const tkBuf=X=>{const B=new AudioBuffer({length:Math.max(1,X.d.length),sampleRate:X.sr,numberOfChannels:1}),c=B.getChannelData(0),d=X.d;for(let i=0;i<d.length;i++)c[i]=d[i]/32768;return B};
 const tkVol=t=>{const so=STEMS.some(([x])=>mix[x].s);return so&&!mix[t.k]?.s?0:(t.v??.9)**1.5*1.3};
 const tkOut=t=>{let g=TKG[t.id];if(!g||g.context!==ac){g=TKG[t.id]=ac.createGain();g.connect(master)}g.gain.setTargetAtTime(tkVol(t),ac.currentTime,.01);return g};
 const tkStop=w=>{for(const s of tkSrc)try{s.stop(w)}catch{}tkSrc=[]};
-window.hkTkInfo=()=>({rec:!!(tkR&&tkR.go),ch:tkR?tkR.ch.length:0,pk:tkR?+tkR.pk.toFixed(3):0,src:tkSrc.length,loaded:Object.keys(TKB).length,key:P.b.key,speed:P.speed});
+window.hkTkInfo=()=>({rec:!!(tkR&&tkR.go),ch:tkR?tkR.ch.length:0,pk:tkR?+tkR.pk.toFixed(3):0,src:tkSrc.length,loaded:Object.keys(TKB).length,key:P.b.key,speed:P.speed,org:!!(tkR&&tkR.org),an:tkR?tkR.an.length:0,act:tkAct().length,os:tkOS.n||0,og:Object.keys(tkOS).filter(k=>k!=='n').map(k=>{const S=tkOS[k],t=tkL().find(x=>x.id===k);let pl=0;try{pl=psLat()||0}catch{}return{cur:+(S.off+(ac.currentTime-S.T)).toFixed(3),exp:t?+(((el.currentTime-pl*(P.speed||1))-(t.at||0))/(P.speed||1)+(t.o||0)/1000).toFixed(3):null}})});
 window.hkTk=k=>!!(tkR&&tkR.go&&tkR.k===k)||tkAct().some(t=>t.k===k);
 async function tkLoad(id){for(const t of TK[id]||[])if(!TKB[t.id])try{const X=await idb('readonly',s=>s.get('tk:'+t.id));if(X&&X.d)TKB[t.id]=tkBuf(X)}catch{}tkSig='';tkUi()}
 /* the takes follow the band's clock: rescheduled whenever play, seek, a loop round or the speed moves the clock */
-function tkTick(){if(!ac)return;if(!P.on||orig()){if(tkSrc.length)tkStop(ac.currentTime);tkK='';return}const A=tkAct();if(!A.length){if(tkSrc.length)tkStop(ac.currentTime);tkK='';return}
+function tkTick(){if(!ac)return;if(tkR&&tkR.go&&tkR.org&&P.on&&!P.rc&&tkR.an.length<4e4)tkR.an.push([ac.currentTime,el.currentTime]);tkOg();if(!P.on||orig()){if(tkSrc.length)tkStop(ac.currentTime);tkK='';return}const A=tkAct();if(!A.length){if(tkSrc.length)tkStop(ac.currentTime);tkK='';return}
  const key=P.t0+'|'+P.beat0+'|'+P.speed+'|'+A.map(t=>t.id+':'+(t.o||0)).join();if(key===tkK)return;tkK=key;const now=ac.currentTime,when=Math.max(P.t0,now+.03),sp=bps(),end=P.t0+(limit()-P.beat0)/sp+.05;tkStop(when);
  for(const t of A){const B=TKB[t.id];let off=(when-P.t0)+P.beat0/sp+(t.o||0)/1000,at=when;if(off<0){at=when-off;off=0}if(off>=B.duration||at>=end)continue;const s=ac.createBufferSource();s.buffer=B;s.connect(tkOut(t));live.add(s);s.onended=()=>live.delete(s);s.start(at,off);try{s.stop(end)}catch{}tkSrc.push(s)}}
 setInterval(tkTick,30);
 async function tkStart(){if(tkR)return;if(!P.b||!P.b.bars.length){toast('אין עדיין אקורדים לנגן');return}if(lw||(typeof rh!=='undefined'&&rh)){toast('סיים קודם את החזרה או את "הלהקה מקשיבה לי"');return}
  if(!navigator.mediaDevices?.getUserMedia||!window.AudioBuffer){toast('ההקלטה לא זמינה בדפדפן הזה');return}
  let st;try{st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}catch(e){toast(e&&e.name==='NotFoundError'?'לא נמצא מיקרופון במכשיר':'אין גישה למיקרופון. אפשר לאשר אותה בהגדרות הדפדפן');return}
- audio();if(orig()){RC[tape.id].on=0;save('rec',RC);P.loop=null;P.beat0=0;ui();mixUi()}
- if(!sReady){toast('טוען את להקת הליווי… 0%');await Promise.race([sload(),new Promise(r=>setTimeout(r,15000))]);sReady=true;$('#toast').hidden=true}
+ audio();const og=orig();
+ if(!og&&!sReady){toast('טוען את להקת הליווי… 0%');await Promise.race([sload(),new Promise(r=>setTimeout(r,15000))]);sReady=true;$('#toast').hidden=true}
  const N=4096,src=ac.createMediaStreamSource(st),pr=ac.createScriptProcessor(N,1,1),z=ac.createGain();z.gain.value=0;src.connect(pr);pr.connect(z).connect(ac.destination);
  let il=0;try{il=+st.getAudioTracks()[0].getSettings().latency||0}catch{}
- const R=tkR={k:$('#tkI').value||'guitar',st,src,pr,z,ch:[],go:false,pk:0,lv:0,il,N};
+ const R=tkR={k:$('#tkI').value||'guitar',st,src,pr,z,ch:[],go:false,pk:0,lv:0,il,N,org:og?1:0,an:[]};
  pr.onaudioprocess=e=>{if(tkR!==R||!R.go)return;const d=e.inputBuffer.getChannelData(0);let m=0;for(let i=0;i<d.length;i+=2){const a=Math.abs(d[i]);if(a>m)m=a}R.lv=m;if(m>R.pk)R.pk=m;R.ch.push([e.playbackTime-2*N/ac.sampleRate,new Float32Array(d)])};
- if($('#tkD').open)$('#tkD').close();if(!$('#more').hidden)act.bM();if(P.mode==='c'){location.hash='#song-b-'+encodeURIComponent(P.song.id);await new Promise(r=>setTimeout(r,400))}if(P.on)pause();P.loop=null;P.wait=false;P.held=false;P.beat0=0;R.go=true;gains();mixUi();play();
+ if($('#tkD').open)$('#tkD').close();if(!$('#more').hidden)act.bM();if(P.mode==='c'){location.hash='#song-b-'+encodeURIComponent(P.song.id);await new Promise(r=>setTimeout(r,400))}if(P.on)pause();P.loop=null;P.wait=false;P.held=false;if(og){if(el.duration&&el.currentTime>el.duration-3)el.currentTime=0;try{R.pl=psLat()||0}catch{R.pl=0}R.t0=ac.currentTime;R.sp=P.speed;R.key=P.b.key;R.tr=P.tr;R.go=true;gains();mixUi();play();if(!P.on&&!P.rc){tkFin(false);return}tkSig='';tkUi();say('ההקלטה מתחילה עם השיר המקורי');return}
+ P.beat0=0;R.go=true;gains();mixUi();play();
  if(!P.on){tkFin(false);return}R.t0=P.t0;R.sp=P.speed;R.key=P.b.key;R.tr=P.tr;R.end=P.t0+P.b.total/bps();tkSig='';tkUi();say('ההקלטה מתחילה עם השיר')}
 function tkFin(keepIt=true){const R=tkR;if(!R)return;tkR=null;R.go=false;try{R.pr.onaudioprocess=null;R.pr.disconnect();R.src.disconnect();R.z.disconnect()}catch{}R.st.getTracks().forEach(t=>t.stop());gains();mixUi();tkSig='';
  if(!keepIt||R.t0==null)return tkUi();
- const sr=ac.sampleRate,lat=(ac.outputLatency||0)+(ac.baseLatency||0)+(PF.lat||0)/1000+(R.il||0),start=R.t0+lat,last=R.ch.length?R.ch[R.ch.length-1][0]+R.N/sr:0,len=Math.min(Math.floor((last-start)*sr),sr*900);
+ const sr=ac.sampleRate,lat=(ac.outputLatency||0)+(ac.baseLatency||0)+(PF.lat||0)/1000+(R.il||0)+(R.org?R.pl||0:0),start=R.t0+lat,last=R.ch.length?R.ch[R.ch.length-1][0]+R.N/sr:0,len=Math.min(Math.floor((last-start)*sr),sr*900);
  if(!(len>sr*1.5)){toast('ההקלטה קצרה מדי. נגן לפחות כמה תיבות');return tkUi()}
  if(R.pk<.01){toast('לא שמעתי כלום במיקרופון. בדוק שהוא מחובר ונסה שוב');return tkUi()}
+ let at=0;if(R.org){const sp=R.sp||1,A=R.an,v=[];for(let i=1;i<A.length;i++){const da=A[i][0]-A[i-1][0],de=A[i][1]-A[i-1][1];if(da>.001&&Math.abs(de-da*sp)<.2*da*sp+.004)v.push(A[i][1]-(A[i][0]-R.t0)*sp)}
+  if(v.length<10){toast('ההקלטה קצרה מדי. נגן לפחות כמה תיבות');return tkUi()}v.sort((a,b)=>a-b);at=+v[v.length>>1].toFixed(4)}
  const d=new Int16Array(len);for(const[t,c]of R.ch){const o=Math.round((t-start)*sr);for(let i=0;i<c.length;i++){const j=o+i;if(j>=0&&j<len)d[j]=Math.max(-32768,Math.min(32767,c[i]*32767))}}
- const id=P.song.id,L=TK[id]||(TK[id]=[]),old=L.findIndex(t=>t.own&&t.k===R.k),t={id:'t'+Date.now().toString(36),n:'ההקלטה שלי',k:R.k,key:R.key,tr:R.tr,sp:R.sp,v:.9,on:true,o:0,own:1,len:Math.round(len/sr),sr};
+ const id=P.song.id,L=TK[id]||(TK[id]=[]),old=L.findIndex(t=>t.own&&t.k===R.k&&!!t.org===!!R.org),t={id:'t'+Date.now().toString(36),n:'ההקלטה שלי',k:R.k,key:R.key,tr:R.tr,sp:R.sp,v:.9,on:true,o:0,own:1,len:Math.round(len/sr),sr};if(R.org){t.org=1;t.at=at}
  if(old>=0){const o=L[old];L.splice(old,1);delete TKB[o.id];idb('readwrite',s=>s.delete('tk:'+o.id)).catch(()=>{})}
- idb('readwrite',s=>s.put({sr,d},'tk:'+t.id)).then(()=>{L.unshift(t);TKB[t.id]=tkBuf({sr,d});tkKeep();tkSig='';tkUi();gains();mixUi();toast('ההקלטה נשמרה ותתנגן במקום '+tkN(t.k))},()=>toast('לא הצלחתי לשמור את ההקלטה. אולי אין מספיק מקום במכשיר'))}
+ idb('readwrite',s=>s.put({sr,d},'tk:'+t.id)).then(()=>{L.unshift(t);TKB[t.id]=tkBuf({sr,d});tkKeep();tkSig='';tkUi();gains();mixUi();toast(t.org?'ההקלטה נשמרה ותתנגן יחד עם השיר המקורי':'ההקלטה נשמרה ותתנגן במקום '+tkN(t.k))},()=>toast('לא הצלחתי לשמור את ההקלטה. אולי אין מספיק מקום במכשיר'))}
 /* WAV with a small "hkTk" chunk: which song, key, speed and instrument, so a bandmate's site puts it in the right place */
-const tkWav=(t,X)=>{const m=new TextEncoder().encode(JSON.stringify({app:'Music in Style',song:P.song.id,title:P.song.title||'',n:t.n,k:t.k,key:t.key,tr:t.tr,sp:t.sp,o:t.o||0})),ml=m.length+(m.length&1),d=X.d,hl=52+ml,h=new DataView(new ArrayBuffer(hl)),w=(o,s)=>[...s].forEach((c,i)=>h.setUint8(o+i,c.charCodeAt(0)));
+const tkWav=(t,X)=>{const m=new TextEncoder().encode(JSON.stringify({app:'Music in Style',song:P.song.id,title:P.song.title||'',n:t.n,k:t.k,key:t.key,tr:t.tr,sp:t.sp,o:t.o||0,...(t.org?{org:1,at:t.at||0}:{})})),ml=m.length+(m.length&1),d=X.d,hl=52+ml,h=new DataView(new ArrayBuffer(hl)),w=(o,s)=>[...s].forEach((c,i)=>h.setUint8(o+i,c.charCodeAt(0)));
  w(0,'RIFF');h.setUint32(4,hl-8+d.byteLength,true);w(8,'WAVEfmt ');h.setUint32(16,16,true);h.setUint16(20,1,true);h.setUint16(22,1,true);h.setUint32(24,X.sr,true);h.setUint32(28,X.sr*2,true);h.setUint16(32,2,true);h.setUint16(34,16,true);w(36,'hkTk');h.setUint32(40,m.length,true);m.forEach((b,i)=>h.setUint8(44+i,b));w(44+ml,'data');h.setUint32(48+ml,d.byteLength,true);return new Blob([h,d],{type:'audio/wav'})};
 const tkMeta=buf=>{try{const v=new DataView(buf),s=(o,n)=>String.fromCharCode(...new Uint8Array(buf,o,n));if(buf.byteLength<12||s(0,4)!=='RIFF'||s(8,4)!=='WAVE')return null;let o=12;while(o+8<=buf.byteLength){const id=s(o,4),n=v.getUint32(o+4,true);if(id==='hkTk')return JSON.parse(new TextDecoder().decode(new Uint8Array(buf,o+8,n)));o+=8+n+(n&1)}}catch{}return null};
 async function tkImport(f){if(!f)return;if(f.size>200*1048576){toast('הקובץ גדול מדי');return}audio();let buf,B;try{buf=await f.arrayBuffer();B=await ac.decodeAudioData(buf.slice(0))}catch{toast('לא הצלחתי לפתוח את הקובץ. נסה קובץ WAV או MP3');return}
  const M=tkMeta(buf)||{},n=B.length,sr=B.sampleRate,d=new Int16Array(Math.min(n,sr*900)),C=B.numberOfChannels,X=[...Array(C)].map((_,c)=>B.getChannelData(c));for(let i=0;i<d.length;i++){let v=0;for(let c=0;c<C;c++)v+=X[c][i];d[i]=Math.max(-32768,Math.min(32767,v/C*32767))}
- const id=P.song.id,k=STEMS.some(([x])=>x===M.k)?M.k:$('#tkI').value||'guitar',nm=(f.name||'').replace(/\.[^.]+$/,'').trim().slice(0,40)||'הקלטה של חבר',t={id:'t'+Date.now().toString(36),n:nm,k,key:M.key||P.b.key,tr:typeof M.tr==='number'?M.tr:P.tr,sp:+M.sp||P.speed,v:.9,on:true,o:Math.max(-500,Math.min(500,+M.o||0)),own:0,len:Math.round(d.length/sr),sr};
+ const id=P.song.id,k=STEMS.some(([x])=>x===M.k)?M.k:$('#tkI').value||'guitar',nm=(f.name||'').replace(/\.[^.]+$/,'').trim().slice(0,40)||'הקלטה של חבר',t={id:'t'+Date.now().toString(36),n:nm,k,key:M.key||P.b.key,tr:typeof M.tr==='number'?M.tr:P.tr,sp:+M.sp||P.speed,v:.9,on:true,o:Math.max(-500,Math.min(500,+M.o||0)),own:0,len:Math.round(d.length/sr),sr};if(M.org){t.org=1;t.at=Math.max(-30,Math.min(3600,+M.at||0))}
  try{await idb('readwrite',s=>s.put({sr,d},'tk:'+t.id))}catch{toast('לא הצלחתי לשמור את ההקלטה. אולי אין מספיק מקום במכשיר');return}
  (TK[id]||(TK[id]=[])).push(t);TKB[t.id]=tkBuf({sr,d});tkKeep();tkSig='';tkUi();tkList();gains();mixUi();
  toast(M.song&&M.song!==id?'ההקלטה נוספה, אבל היא הוקלטה לשיר אחר: '+(M.title||M.song):'ההקלטה נוספה ותתנגן במקום '+tkN(k))}
@@ -1667,20 +1683,44 @@ const tkFit=t=>{if(P.on)pause();let tr=t.tr||0;if(build(P.song,tr,P.lv).key!==t.
 const tkNm=t=>t.own&&t.n==='ההקלטה שלי'&&exEn()?'My take':t.n;
 const tkKS=t=>{const k=chN(t.key);return'סולם '+k+' · מהירות '+Math.round((t.sp||1)*100)+'%'};
 function tkOpen(){if(!P.b||!P.b.bars.length){toast('אין עדיין אקורדים לנגן');return}if(P.on&&!tkR)pause();const I=$('#tkI'),my={guitar:'guitar',piano:'piano',bass:'bass',drums:'drums',vocals:'vocals',voice:'vocals',uke:'guitar'}[PF.inst]||'guitar';if(!I.dataset.set){I.value=my;I.dataset.set=1}
- $("#tkSt").textContent='';$('#tkX').textContent=(exEn()?'In ':'בסולם ')+chN(P.b.key)+(exEn()?', speed ':', במהירות ')+Math.round(P.speed*100)+'%';tkList();$('#tkD').showModal()}
-function tkList(){const L=tkL(),E=$('#tkL');if(!E)return;E.innerHTML=L.length?`<h4>ההקלטות בשיר הזה</h4>`+L.map((t,i)=>`<div class="tkI" data-ti="${i}"><div class="tkT"><b><bdi>${esc(tkNm(t))}</bdi></b><span class="small"><span>${tkKS(t)}</span> · <span class="ltr">${Math.floor(t.len/60)}:${String(t.len%60).padStart(2,'0')}</span></span></div><label class="tkF"><span>מתנגנת במקום</span><select data-tk-k aria-label="מתנגנת במקום">${STEMS.map(([k,n])=>`<option value="${k}"${k===t.k?' selected':''}>${n}</option>`).join('')}</select></label><label class="tkF"><span>סנכרון</span><input type="range" min="-300" max="300" step="5" value="${t.o||0}" data-tk-o aria-label="סנכרון: ${esc(t.n)}" aria-valuetext="${t.o||0} אלפיות שנייה"><output>${t.o||0} אלפיות שנייה</output></label><div class="row"><button class="btn" type="button" data-tk-send>שלח לחברי הלהקה</button><button class="btn" type="button" data-tk-del>מחק</button></div></div>`).join(''):'<p class="small">עוד אין הקלטות בשיר הזה.</p>'}
+ $("#tkSt").textContent='';if(!tkMR)$('#tkMs').textContent='';const og=orig();$('#tkX').textContent=(exEn()?'In ':'בסולם ')+chN(P.b.key)+(exEn()?', speed ':', במהירות ')+Math.round(P.speed*100)+'%'+(og?(exEn()?', with the original song':', עם השיר המקורי'):'');{const a=$('#tkOg'),b=$('#tkBd');if(a)a.hidden=!og;if(b)b.hidden=og}tkList();$('#tkD').showModal()}
+function tkList(){const L=tkL(),E=$('#tkL');if(!E)return;E.innerHTML=L.length?`<h4>ההקלטות בשיר הזה</h4>`+L.map((t,i)=>`<div class="tkI" data-ti="${i}"><div class="tkT"><b><bdi>${esc(tkNm(t))}</bdi></b><span class="small"><span>${tkKS(t)}</span>${t.org?' · <span>עם השיר המקורי</span>':''} · <span class="ltr">${Math.floor(t.len/60)}:${String(t.len%60).padStart(2,'0')}</span></span></div><label class="tkF"><span>מתנגנת במקום</span><select data-tk-k aria-label="מתנגנת במקום">${STEMS.map(([k,n])=>`<option value="${k}"${k===t.k?' selected':''}>${n}</option>`).join('')}</select></label><label class="tkF"><span>סנכרון</span><input type="range" min="-300" max="300" step="5" value="${t.o||0}" data-tk-o aria-label="סנכרון: ${esc(t.n)}" aria-valuetext="${t.o||0} אלפיות שנייה"><output>${t.o||0} אלפיות שנייה</output></label><div class="row"><button class="btn" type="button" data-tk-send>שלח לחברי הלהקה</button><button class="btn" type="button" data-tk-del>מחק</button></div></div>`).join(''):'<p class="small">עוד אין הקלטות בשיר הזה.</p>'}
 /* the strip under the mixer: one row per take, with its volume and on/off, and the recording state */
 function tkUi(){const S=$('#tkS');if(!S||!window.hkTk)return;if(P.song&&tkSid!==P.song.id){tkSid=P.song.id;tkK='';tkLoad(tkSid)}
  const L=tkL(),A=tkAct().map(t=>t.k).sort().join()+(tkR&&tkR.go?'R'+tkR.k:'');if(A!==tkAS){tkAS=A;gains();mixUi()}
- const sig=JSON.stringify([P.song?.id,P.b?.key,P.speed,!!(tkR&&tkR.go),L.map(t=>[t.id,t.n,t.k,t.on,!!TKB[t.id]])]);
- if(sig!==tkSig){tkSig=sig;const rec=tkR&&tkR.go,Pp=$('#tkP');Pp.hidden=!rec;Pp.innerHTML=rec?`<div class="tkRec" role="status"><span class="tkDot" aria-hidden="true"></span><span>מקליט:</span> <span>${tkN(tkR.k)}</span><span class="ltr" data-tk-time>0:00</span><button class="btn" type="button" data-tk-stop>עצור הקלטה</button></div><div class="tkLv" aria-hidden="true"><i></i></div>`:'';S.hidden=!L.length;if(!S.hidden){S.innerHTML=`<div class="tkH"><b>להקה מרחוק</b><button class="lk small" type="button" data-tk-open>הקלטות</button></div>`+L.map((t,i)=>{const ok=tkMatch(t),act=t.on&&ok&&TKB[t.id];return`<div class="tkRw${act?'':' off'}" data-ti="${i}"><div class="n"><b><bdi>${esc(tkNm(t))}</bdi></b><span>${!TKB[t.id]?'טוען…':!t.on?'כבויה':ok?'במקום '+tkN(t.k):'לא מתנגנת כרגע'}</span></div><input type="range" min="0" max="1" step=".01" value="${t.v??.9}" data-tk-v aria-label="עוצמת ${esc(t.n)}"><button class="btn" type="button" data-tk-on aria-pressed="${!t.on}">${t.on?'כבה':'הדלק'}</button>${t.on&&!ok?`<p class="tkW"><span>ההקלטה נעשתה ב${tkKS(t)}.</span> <button class="lk" type="button" data-tk-fit>עבור אליהם</button></p>`:''}</div>`}).join('')}}
+ const sig=JSON.stringify([P.song?.id,P.b?.key,P.speed,!!(tkR&&tkR.go),orig(),L.map(t=>[t.id,t.n,t.k,t.on,!!TKB[t.id]])]);
+ if(sig!==tkSig){tkSig=sig;const rec=tkR&&tkR.go,Pp=$('#tkP');Pp.hidden=!rec;Pp.innerHTML=rec?`<div class="tkRec" role="status"><span class="tkDot" aria-hidden="true"></span><span>מקליט:</span> <span>${tkN(tkR.k)}</span><span class="ltr" data-tk-time>0:00</span><button class="btn" type="button" data-tk-stop>עצור הקלטה</button></div><div class="tkLv" aria-hidden="true"><i></i></div>`:'';S.hidden=!L.length;if(!S.hidden){S.innerHTML=`<div class="tkH"><b>להקה מרחוק</b><button class="lk small" type="button" data-tk-open>הקלטות</button></div>`+L.map((t,i)=>{const km=tkMatch(t),wo=!!t.org!==orig(),ok=km&&!wo,act=t.on&&ok&&TKB[t.id];return`<div class="tkRw${act?'':' off'}" data-ti="${i}"><div class="n"><b><bdi>${esc(tkNm(t))}</bdi></b><span>${!TKB[t.id]?'טוען…':!t.on?'כבויה':ok?(t.org?'מתנגנת עם השיר המקורי':'במקום '+tkN(t.k)):km&&wo?(t.org?'מתנגנת רק עם השיר המקורי':'מתנגנת רק עם להקת הליווי'):'לא מתנגנת כרגע'}</span></div><input type="range" min="0" max="1" step=".01" value="${t.v??.9}" data-tk-v aria-label="עוצמת ${esc(t.n)}"><button class="btn" type="button" data-tk-on aria-pressed="${!t.on}">${t.on?'כבה':'הדלק'}</button>${t.on&&!km?`<p class="tkW"><span>ההקלטה נעשתה ב${tkKS(t)}.</span> <button class="lk" type="button" data-tk-fit>עבור אליהם</button></p>`:''}</div>`}).join('')}}
  if(tkR&&tkR.go){const Pp=$('#tkP'),tm=$('[data-tk-time]',Pp),s=Math.max(0,Math.floor(ac.currentTime-tkR.t0));if(tm)tm.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');const lv=$('.tkLv i',Pp);if(lv)lv.style.width=Math.min(100,Math.round(Math.sqrt(tkR.lv)*100))+'%'}}
-setInterval(()=>{if(tkR&&tkR.go&&tkR.t0!=null&&!P.on)tkFin();if(!$('#song').hidden||tkR)tkUi()},200);
+setInterval(()=>{if(tkR&&tkR.go&&tkR.t0!=null&&!P.on&&!(tkR.org&&P.rc))tkFin();if(!$('#song').hidden||tkR)tkUi()},200);
 const tkT=e=>{const r=e.target.closest('[data-ti]');return r?tkL()[+r.dataset.ti]:null};
 $('#tkP').onclick=e=>{if(e.target.closest('[data-tk-stop]')){if(P.on)pause();else tkFin()}};
 $('#tkS').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-tk-open'))return tkOpen();const t=tkT(e);if(!t)return;if(b.hasAttribute('data-tk-on')){t.on=!t.on;tkKeep();tkK='';tkSig='';tkUi();say(t.on?'ההקלטה פועלת':'ההקלטה כבויה')}else if(b.hasAttribute('data-tk-fit'))tkFit(t)};
 $('#tkS').oninput=e=>{const t=tkT(e);if(!t||!e.target.matches('[data-tk-v]'))return;t.v=+e.target.value;if(TKG[t.id]&&ac)TKG[t.id].gain.setTargetAtTime(tkVol(t),ac.currentTime,.01)};
 $('#tkS').onchange=e=>{if(e.target.matches('[data-tk-v]'))tkKeep()};
+/* 31.12: "בדוק את המיקרופון" בחלון "להקה מרחוק", לבקשת הבעלים לבדוק את המיקרופון בטלפון בלחיצה אחת, בלי לעבור לבד את כל השלבים של הקלטה.
+   הכפתור מבקש גישה למיקרופון, מקליט 3 שניות עם מד עוצמה, משמיע מיד את מה שהוקלט, וכותב במילים פשוטות אם המיקרופון עובד, שקט מדי, חזק מדי,
+   חסום או לא קיים, ומה לעשות. שום דבר לא נשמר, בלי מפתח חדש */
+let tkMR=0;
+async function tkMic(){const S=$('#tkMs'),B=$('#tkMc'),L=$('#tkMl'),say2=t=>{S.textContent=t};if(tkMR||tkR)return;
+ if(!navigator.mediaDevices?.getUserMedia||!window.AudioBuffer){say2('הדפדפן הזה לא נותן גישה למיקרופון. נסה בספארי או בכרום');return}
+ tkMR=1;B.disabled=true;say2('מבקש גישה למיקרופון. אם הטלפון שואל, לחץ "אפשר"');let st=null;
+ try{try{st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
+  catch(e){say2(e&&e.name==='NotFoundError'?'לא נמצא מיקרופון במכשיר. חבר אוזניות עם מיקרופון ונסה שוב':'אין גישה למיקרופון. בהגדרות של הטלפון, בחר באפליקציה או בדפדפן ואפשר "מיקרופון", ואז לחץ כאן שוב');return}
+  audio();if(ac.state!=='running')try{await ac.resume()}catch{}
+  const N=2048,src=ac.createMediaStreamSource(st),pr=ac.createScriptProcessor(N,1,1),z=ac.createGain(),ch=[],sec=3;z.gain.value=0;src.connect(pr);pr.connect(z).connect(ac.destination);
+  let pk=0,ss=0,n=0,lv=0;pr.onaudioprocess=e=>{const d=new Float32Array(e.inputBuffer.getChannelData(0));ch.push(d);let m=0;for(let i=0;i<d.length;i++){const a=Math.abs(d[i]);if(a>m)m=a;ss+=d[i]*d[i]}n+=d.length;lv=m;if(m>pk)pk=m};
+  L.hidden=false;const I=$('i',L),t0=performance.now();say2('מקליט 3 שניות. נגן משהו או דבר');
+  await new Promise(r=>{const f=()=>{const el2=(performance.now()-t0)/1000;I.style.width=Math.min(100,Math.round(Math.sqrt(lv)*100))+'%';if(el2>=sec)return r();requestAnimationFrame(f)};f()});
+  pr.onaudioprocess=null;try{pr.disconnect();src.disconnect();z.disconnect()}catch{}st.getTracks().forEach(t=>t.stop());st=null;I.style.width='0%';L.hidden=true;
+  const rms=n?Math.sqrt(ss/n):0;
+  if(pk<.003||!ch.length){say2('לא שמעתי כלום. בדוק שהמיקרופון לא מכוסה ושאין השתקה, ונסה שוב');return}
+  const len=ch.reduce((a,c)=>a+c.length,0),buf=ac.createBuffer(1,len,ac.sampleRate),o=buf.getChannelData(0);let k=0;for(const c of ch){o.set(c,k);k+=c.length}
+  const g=ac.createGain(),bs=ac.createBufferSource();g.gain.value=Math.min(4,.5/Math.max(pk,.05));bs.buffer=buf;bs.connect(g).connect(ac.destination);say2('משמיע את מה שהוקלט…');
+  await new Promise(r=>{bs.onended=r;bs.start();setTimeout(r,(sec+1)*1000)});
+  say2(pk>.97?'המיקרופון עובד, אבל הצליל חזק מדי ונשמע מעוות. התרחק מעט מהמיקרופון או נגן חלש יותר':rms<.004?'המיקרופון עובד, אבל הצליל שקט מאוד. התקרב למיקרופון או נגן חזק יותר':'המיקרופון עובד. שמעת את עצמך? אפשר להתחיל להקליט. כדאי עם אוזניות')}
+ catch(e){say2('בדיקת המיקרופון לא הצליחה. נסה שוב')}
+ finally{if(st)st.getTracks().forEach(t=>t.stop());tkMR=0;B.disabled=false;L.hidden=true}}
+$('#tkMc').onclick=tkMic;
 act.bTk=tkOpen;$('#tkG').onclick=tkStart;$('#tkQ').onclick=()=>$('#tkD').close();$('#tkFi').onchange=e=>{const f=e.target.files[0];e.target.value='';tkImport(f)};
 $('#tkL').onclick=e=>{const b=e.target.closest('button'),t=b&&tkT(e);if(!t)return;if(b.hasAttribute('data-tk-send'))tkSend(t);else if(b.hasAttribute('data-tk-del')){if(b.dataset.sure){tkDel(t);$("#tkSt").textContent='ההקלטה נמחקה'}else{b.dataset.sure=1;b.textContent='לחץ שוב כדי למחוק';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='מחק'}},4000)}}};
 $('#tkL').oninput=e=>{const t=tkT(e);if(!t)return;if(e.target.matches('[data-tk-o]')){t.o=+e.target.value;const o=e.target.nextElementSibling;o.textContent=t.o+' אלפיות שנייה';e.target.setAttribute('aria-valuetext',t.o+' אלפיות שנייה');tkK=''}};
@@ -4382,4 +4422,57 @@ const psKeep=()=>{try{const S=navigator.storage;if(S&&S.persist&&S.persisted)S.p
 document.addEventListener('change',e=>{const t=e.target;if(t&&t.type==='file')psKeep()},true);
 if(Object.keys(RC).length)psKeep();
 $('#recLb').onclick=e=>{e.preventDefault();try{$('#recD').close()}catch{}location.hash='notebook';setTimeout(()=>{const b=$('#lbB');if(b){b.scrollIntoView({block:'center'});const a=$('#lbA');if(a)a.focus({preventScroll:true})}},250)};
+
+/* 31.12: "אקורדים מההקלטה" בשיר המקורי: מתחת לפס הזמן מופיע האקורד שמתנגן עכשיו בהקלטה עצמה, והאקורד הבא אחריו.
+   כך רואים מה באמת מנגנים בשיר, גם כשהמהלך בדף מפושט או כשהשיר במחברת עוד בלי אקורדים, ואפשר להקיש על האקורד כדי לראות איך מנגנים אותו.
+   הזיהוי רץ פעם אחת על המכשיר (cx.js, אותו מנוע של "זהה אקורדים מקובץ שלך"), אחרי מפת הגל, ונשמר בתוך hk.rec (שדה cx).
+   כשההקלטה עוברת סולם עם האקורדים (PF.rp), גם השמות עוברים. כפתור "אקורדים מההקלטה" באפשרויות מסתיר ומחזיר: hk.prof (שדה cd). בלי מפתח חדש */
+let cxRun=0,cxP=0,cxK='',cxE=null,cxEk='',cxDg=0;
+async function cxGo(id){const R=RC[id];if(cxRun||!R||R.cx)return;cxRun=1;cxP=0;cxK='';
+ const done=v=>{if(RC[id]===R){R.cx=v;save('rec',RC)}};
+ try{let f=MEM[id];try{f=f||await recGet(id)}catch{}if(!f||!f.arrayBuffer)return done({x:1});
+  let B=null;try{B=await new OfflineAudioContext(1,1,11025).decodeAudioData(await f.arrayBuffer())}catch{}if(!B||B.duration>720)return done({x:1});
+  const n=B.length,x=new Float32Array(n),k=B.numberOfChannels;for(let c=0;c<k;c++){const d=B.getChannelData(c);for(let i=0;i<n;i++)x[i]+=d[i]/k}B=null;
+  const r=await chordx(x,11025,p=>{cxP=p;if(tape.id===id)cxUi()},{});
+  if(!r||!r.bars||!r.bars.length)return done({x:1});
+  done({k:r.key,m:r.bpm,b:r.bars.map(o=>(+o.t.toFixed(2))+':'+o.c.join(' ')).join(';'),d:+(n/11025).toFixed(2)})}
+ catch{done({x:1})}finally{cxRun=0;cxK='';if(tape.id===id)cxUi()}}
+/* אירועים: [זמן, אקורד], שניים בתיבה כשיש שני אקורדים */
+function cxEv(R){const c=R&&R.cx;if(!c||!c.b)return null;const k=tape.id+'|'+c.b.length;if(cxEk===k&&cxE)return cxE;
+ const B=c.b.split(';').map(s=>{const i=s.indexOf(':');return{t:+s.slice(0,i),c:s.slice(i+1).split(' ').filter(Boolean)}}).filter(b=>isFinite(b.t)&&b.c.length),E=[],bl=240/(c.m||120);
+ B.forEach((b,i)=>{const L=(B[i+1]?B[i+1].t:b.t+bl)-b.t;b.c.forEach((x,j)=>{const t=b.t+j*L/b.c.length;if(!E.length||E[E.length-1][1]!==x)E.push([t,x])})});
+ cxEk=k;cxE=E;return E}
+function cxNm(x,c){const p=parse(x);if(!p)return x;const sh=PF.rp?P.tr:0,K=keyOf(c&&c.k||'C'),fl=isFlat((K.r+sh+120)%12,K.min);return chN(nm(p,sh,fl))}
+function cxEl(){let e=$('#cxX');if(!e){const a=$('#lpX');if(!a)return null;e=document.createElement('div');e.id='cxX';e.className='nc';e.hidden=true;e.setAttribute('role','group');e.setAttribute('aria-label','האקורדים בהקלטה');a.after(e)}
+ if(!e.dataset.on){e.dataset.on='1';e.addEventListener('click',ev=>{if(!ev.target.closest('[data-cxc]'))return;cxDg=!cxDg;cxK='';cxUi()})}return e}
+function cxUi(){const e=cxEl();if(!e)return;const b=$('#recCd'),on=PF.cd!==false;if(b&&b.getAttribute('aria-pressed')!==String(on))b.setAttribute('aria-pressed',String(on));
+ const o=orig(),id=tape.id,R=o&&RC[id];csUi(R);
+ if(R&&on&&!R.cx&&!cxRun&&!cxGo.t&&R.wf&&!kdRun&&!lnRun&&!wfRun)cxGo.t=setTimeout(()=>{cxGo.t=0;if(orig()&&tape.id===id&&PF.cd!==false)cxGo(id)},1200);
+ let h='',k='';
+ if(!R||!on||(R.cx&&R.cx.x)||(!R.cx&&!cxRun))k='-';
+ else if(!R.cx){const v=Math.round(cxP*100);k='p'+v;h=`<span class="cxL">מזהה את האקורדים בהקלטה…</span> <bdi class="ltr small">${v}%</bdi>`}
+ else{const E=cxEv(R)||[],t=(el.currentTime||0)+.05;let i=E.length-1;while(i>=0&&E[i][0]>t)i--;const c=i>=0?cxNm(E[i][1],R.cx):'–',nx=E[i+1]?cxNm(E[i+1][1],R.cx):'',p=cxDg&&i>=0&&parse(c);
+  k=c+'|'+nx+'|'+(cxDg?1:0)+'|'+dInst;
+  if(k!==cxK)h=`<span class="cxL">בהקלטה</span> <button type="button" class="cxC" data-cxc aria-expanded="${cxDg?'true':'false'}" title="הקש כדי לראות איך מנגנים את האקורד"><bdi class="ltr">${esc(c)}</bdi></button>${nx?`<span class="cxN"><span>אחר כך</span> <bdi class="ltr">${esc(nx)}</bdi></span>`:''}${p?`<div class="cxD" aria-hidden="true">${dg(p)}</div>`:''}`}
+ if(k===cxK)return;cxK=k;const hid=k==='-';if(e.hidden!==hid)e.hidden=hid;if(!hid){const f=e.contains(document.activeElement)&&document.activeElement.matches('[data-cxc]');e.innerHTML=h;if(f){const n=e.querySelector('[data-cxc]');n&&n.focus({preventScroll:true})}}}
+{const b=$('#recCd');if(b)b.onclick=()=>{PF.cd=PF.cd===false;savePf();cxK='';cxUi();toast(PF.cd!==false?'האקורדים מההקלטה יופיעו מתחת לפס הזמן':'האקורדים מההקלטה הוסתרו')}}
+/* 31.12: "שמור את האקורדים במחברת": האקורדים שזוהו בהקלטה (hk.rec, שדה cx) נהיים שיר חדש במחברת, ארבע תיבות בשורה, עם אותה הקלטה.
+   השורות מסונכרנות להקלטה מההתחלה (שדה a, כמו ב"זהה אקורדים מקובץ שלך"), ולכן הדף, המטרונום והלולאות הולכים לפי השיר עצמו.
+   השיר המקורי לא משתנה. ההקלטה מועתקת לשיר החדש במכשיר, והכלים המופרדים לא מועתקים. בלי מפתח חדש */
+function csBars(c){return (c&&c.b?c.b.split(';'):[]).map(s=>{const i=s.indexOf(':');return{t:+s.slice(0,i),c:s.slice(i+1).split(' ').filter(Boolean)}}).filter(b=>isFinite(b.t)&&b.c.length)}
+function csUi(R){const b=$('#recCs');if(!b)return;const v=!!(R&&R.cx&&R.cx.b&&!R.cx.x);if(b.hidden!==!v)b.hidden=!v}
+let csRun=0;
+async function csSave(){const id=tape.id,R=id&&RC[id];if(csRun||!orig()||!R||!R.cx||!R.cx.b)return;const B=csBars(R.cx);if(!B.length){toast('לא נמצאו אקורדים בהקלטה');return}
+ csRun=1;try{const en=exEn(),L=[],an=[];for(let i=0;i<B.length;i+=4){an.push([+B[i].t.toFixed(2),L.length]);L.push(B.slice(i,i+4).map(b=>'['+b.c.join(' ')+']').join(''))}
+  let text='';L.forEach((l,i)=>{if(i%4===0)text+=(text?'\n':'')+(en?'Part ':'חלק ')+(i/4+1)+':';text+='\n'+l});
+  const s=P.song,n={id:'n'+Date.now().toString(36),title:s.title||(en?'Song from a recording':'שיר מהקלטה'),artist:s.artist||'',key:R.cx.k||s.key||'C',bpm:Math.max(40,Math.min(220,Math.round(R.cx.m||s.bpm||90))),style:s.style||'pop',meter:'4/4',x:1,text};
+  let f=MEM[id];try{f=f||await recGet(id)}catch{}let ok=0;
+  if(f&&f.arrayBuffer){try{await recPutBuf(n.id,f);ok=1}catch{}if(!ok){MEM[n.id]=f;ok=2}}
+  notes.unshift(n);cur=n.id;keepN();
+  if(ok){const o={name:R.name||f.name||'song',on:1,a:an};if(R.wf)o.wf=R.wf;o.cx=R.cx;RC[n.id]=o;MEM[n.id]=f;save('rec',RC)}
+  if(P.on)pause();P.list=null;go(n.id,'b');
+  toast(ok===1?'האקורדים מההקלטה נשמרו כשיר חדש במחברת, מסונכרנים להקלטה':ok===2?'האקורדים נשמרו במחברת. ההקלטה תתנגן עד שתסגור את הדף':'האקורדים נשמרו במחברת, בלי ההקלטה')}
+ catch(e){toast('לא הצלחתי לשמור את האקורדים. נסה שוב')}finally{csRun=0}}
+{const b=$('#recCs');if(b)b.onclick=csSave}
+window.MScx={ui:cxUi,go:cxGo,save:csSave,st:()=>({run:cxRun,p:cxP,cx:RC[tape.id]&&RC[tape.id].cx,ev:cxEv(RC[tape.id])})};
 }
