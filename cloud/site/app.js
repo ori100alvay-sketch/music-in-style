@@ -406,7 +406,7 @@ function rcGo(){if(!PF.count||lw||syn||rh||P.rc)return false;const t=el.currentT
  let L=0;try{L=psLat()||0}catch{}const go=ts-L-(useB?.25:0),rc={c0,ts,I,n};rc.tm=setTimeout(()=>{if(P.rc!==rc)return;P.rc=null;if(P.on&&orig()){if(useB)BE.sa=ts-L;rplay()}else if(P.on)pause()},Math.max(0,(go-ac.currentTime)*1000));
  P.rc=rc;P.t0=0;P.on=true;P.held=false;P.wl=lineAt(beat());ui();raf();wake(1);return true}
 function play(){if(rh&&!rh.nav){rh.run=true;return rhPlay()}audio();if(!P.b.bars.length){toast('אין עדיין אקורדים לנגן');return}if(orig())return rcGo()?void 0:rplay();if(ogNeed())return ogAsk();if(!sReady)return sGate();if(sFail)for(const e of P.b.ev)if(e.s==='guitar')tone('g',e.m);else if(e.s==='piano')tone('p',e.m);if(afT)afStop();P.rX=0;if(P.beat0>=P.b.total){P.beat0=0;P.rI=1}if(P.beat0<1&&!TMP[P.song.id]){plays[P.song.id]=(plays[P.song.id]||0)+1;save('plays',plays)}P.i=idx(P.beat0);const ci=PF.count&&!lw?P.b.CN:0;P.t0=ac.currentTime+.08+ci*P.b.CS/bps();if(ci)countIn(ac.currentTime+.08,ci);P.on=true;P.held=false;ui();raf();wake(1);remember()}
-function pause(){if(P.rc){clearTimeout(P.rc.tm);P.rc=null}afStop();P.lh=null;if(P.fd){P.fd=0;auFade(1)}if(rh)rh.run=false;P.ld=0;{const k=rNow();P.beat0=Math.min(beat(),P.b.total);P.rI=k}P.on=false;el.pause();kill();ui();wake(0);remember();$('#cnt').hidden=true}
+function pause(){if(P.rc){clearTimeout(P.rc.tm);P.rc=null}afStop();P.lh=null;if(P.fd){P.fd=0;auFade(1)}if(rh)rh.run=false;P.ld=0;{const k=rNow();P.beat0=Math.min(beat(),P.b.total);P.rI=k}P.on=false;el.pause();kill();ui();wake(0);remember();try{lpKeep()}catch{}$('#cnt').hidden=true}
 const toggle=()=>{if(P.mode==='c'&&!$('#song').hidden){scr.on=!scr.on;scr.p=$('#sheet').scrollTop;ui();return}P.on?pause():play()};
 function seek(b){b=Math.max(0,Math.min(b,P.b.total-.01));hdSeek(b);if(P.loop&&(b<P.loop[0]||b>=P.loop[1]))P.loop=null;P.held=false;if(orig()){el.currentTime=tOf(b);P.wl=lineAt(b);ui();paint();return}if(P.on){kill();P.beat0=b;P.t0=ac.currentTime+.05;P.i=idx(b)}else P.beat0=b;ui();paint()}
 function speed(v){if(P.on&&!orig()){P.beat0=beat();P.t0=ac.currentTime+.03;kill();P.speed=Math.max(.5,Math.min(1.25,+v.toFixed(2)));P.i=idx(P.beat0);ui();keep();return}if(P.on){P.beat0=beat();P.t0=ac.currentTime}P.speed=Math.max(.5,Math.min(1.25,+v.toFixed(2)));ui();keep()}
@@ -849,7 +849,7 @@ $('#recKd').addEventListener('click',e=>{if(!e.target.closest('#recTf'))return;c
  toast(R.tf?'ההקלטה מכוונת עכשיו ל-A=440. אפשר לנגן איתה בכלי מכוון רגיל':'ההקלטה חזרה לכוונון המקורי שלה')});
 $('#recKd').addEventListener('click',e=>{if(!e.target.closest('#recKg'))return;const k=RC[tape.id]?.kd;if(!k||k.x)return;const was=PF.rp,tr0=P.tr;if(was){PF.rp=false;savePf();audio();graph()}P.tr=kdN(k.r);rebuild();keep();
  toast(was?'האקורדים עברו לסולם של ההקלטה, וההקלטה חזרה לסולם המקורי שלה':'האקורדים עברו לסולם של ההקלטה',()=>{if(was){PF.rp=true;savePf();audio();graph()}P.tr=tr0;rebuild();keep()})});
-function recUi(){try{window.MSst&&MSst.onUi&&MSst.onUi()}catch{}const o=orig(),S=$('#song'),hv=tape.ok&&tape.id===P.song.id;{const ob=$('#oCb'),t=P.mode==='p'?'פלייבק מהשיר עצמו':'צרף את השיר המקורי';if(ob.textContent!==t)ob.textContent=t;ob.title=P.mode==='p'?'בחר את קובץ השיר. האתר מפריד אותו ומשתיק את השירה, ונשארת הנגינה של השיר עצמו':''}S.classList.toggle('norec',!hv&&!TMP[P.song.id]);$('#oC').hidden=hv||!!TMP[P.song.id];S.classList.toggle('orig',o);S.classList.toggle('tmp',!!TMP[P.song.id]);S.classList.toggle('syn',!!syn);$('#syn').hidden=!syn;$$('#src button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.src==='1')===o));if(el.playbackRate!==P.speed)el.playbackRate=P.speed;$('#bC').disabled=o;const st=stm();S.classList.toggle('stems',!!st);for(const c of $$('#deskS .c[data-k]')){const k=c.dataset.k;c.hidden=!!st&&!st.includes(k);if(k==='strings')$('.n b',c).textContent=st?'שאר הכלים':'כלי קשת'}$('#recX').disabled=!!busy;try{sepUi()}catch{}if(o){if(!busy)$('#recN').textContent=recNm(tape.id);$('#recK').setAttribute('aria-pressed',vox);lnBtn();qzUi();$('#recT').setAttribute('aria-pressed',!!PF.rp);{const F=$('#recFm');if(F){F.hidden=!PF.rp;F.setAttribute('aria-pressed',PF.fm!==false)}}const n=$('#recTn'),h=!PF.rp?'':P.tr?`<span>ההקלטה נשמעת בסולם של האקורדים, בהזזה של</span> <bdi class="ltr">${P.tr>0?'+':'−'}${Math.abs(P.tr)}</bdi> <span>${Math.abs(P.tr)===1?'חצי טון':'חצאי טונים'}</span>${Math.abs(P.tr)>=5?'<span>. בהזזה גדולה הצליל פחות נקי</span>':''}`:'<span>שנה סולם בכפתורי ♭ ו-♯, וההקלטה תעבור איתו</span>';n.hidden=!h;if(n.dataset.h!==h){n.dataset.h=h;n.innerHTML=h}}try{kdUi(o)}catch{}try{psSync()}catch{}}
+function recUi(){try{window.MSst&&MSst.onUi&&MSst.onUi()}catch{}try{lpUi()}catch{}const o=orig(),S=$('#song'),hv=tape.ok&&tape.id===P.song.id;{const ob=$('#oCb'),t=P.mode==='p'?'פלייבק מהשיר עצמו':'צרף את השיר המקורי';if(ob.textContent!==t)ob.textContent=t;ob.title=P.mode==='p'?'בחר את קובץ השיר. האתר מפריד אותו ומשתיק את השירה, ונשארת הנגינה של השיר עצמו':''}S.classList.toggle('norec',!hv&&!TMP[P.song.id]);$('#oC').hidden=hv||!!TMP[P.song.id];S.classList.toggle('orig',o);S.classList.toggle('tmp',!!TMP[P.song.id]);S.classList.toggle('syn',!!syn);$('#syn').hidden=!syn;$$('#src button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.src==='1')===o));if(el.playbackRate!==P.speed)el.playbackRate=P.speed;$('#bC').disabled=o;const st=stm();S.classList.toggle('stems',!!st);for(const c of $$('#deskS .c[data-k]')){const k=c.dataset.k;c.hidden=!!st&&!st.includes(k);if(k==='strings')$('.n b',c).textContent=st?'שאר הכלים':'כלי קשת'}$('#recX').disabled=!!busy;try{sepUi()}catch{}if(o){if(!busy)$('#recN').textContent=recNm(tape.id);$('#recK').setAttribute('aria-pressed',vox);lnBtn();qzUi();$('#recT').setAttribute('aria-pressed',!!PF.rp);{const F=$('#recFm');if(F){F.hidden=!PF.rp;F.setAttribute('aria-pressed',PF.fm!==false)}}const n=$('#recTn'),h=!PF.rp?'':P.tr?`<span>ההקלטה נשמעת בסולם של האקורדים, בהזזה של</span> <bdi class="ltr">${P.tr>0?'+':'−'}${Math.abs(P.tr)}</bdi> <span>${Math.abs(P.tr)===1?'חצי טון':'חצאי טונים'}</span>${Math.abs(P.tr)>=5?'<span>. בהזזה גדולה הצליל פחות נקי</span>':''}`:'<span>שנה סולם בכפתורי ♭ ו-♯, וההקלטה תעבור איתו</span>';n.hidden=!h;if(n.dataset.h!==h){n.dataset.h=h;n.innerHTML=h}}try{kdUi(o)}catch{}try{psSync()}catch{}}
 /* העברת ההקלטה המקורית לסולם אחר (pshift.js). כבוי: ההקלטה עוברת ישר לרמקולים, כמו קודם */
 let psN=null,psL=null,psV=false;
 /* 31.12: "כוון את ההקלטה ל-A=440": הקלטה שמכוונת מעט גבוה או נמוך (למשל A=432, או תקליט ישן שמהירותו זזה) מוזזת בסנטים בלבד, כדי שכלי מכוון רגיל ינגן איתה בלי לזייף.
@@ -985,6 +985,10 @@ window.MSst={onUi:null,refresh:()=>{ui();sepUi()},auto:()=>{if(tape.ok&&tape.id=
  color:k=>(STEMS.find(s=>s[0]===k)||[0,0,'#9bbfbd'])[2],mix:()=>mix,toggle:(k,w)=>{mix[k][w]=!mix[k][w];save('mix',mix);gains();mixUi()},
  separate:()=>{if(!orig()||busy)return false;$('#aiB').click();return!!busy},ai:()=>{if(!orig()||busy)return false;$('#aiB').click();return!!busy},
  songs:()=>all(),
+ /* שירים מהתיקייה שבמחשב (desk.js): דף עם אקורדים ומילים שנכתב מתוך השיר, וההקלטה עצמה. שיר שכבר נפתח לא נכתב מחדש, כדי שתיקונים יישמרו */
+ pcHas:k=>!!(notes.some(n=>n.id==='npc'+k)&&RC['npc'+k]),pcGo:k=>{P.list=null;go('npc'+k,'p')},
+ pcAdd:async(k,s,f)=>{const id='npc'+k;if(!notes.some(n=>n.id===id)){notes.unshift({id,title:s.title||'שיר',artist:s.artist||'',key:s.key||'Am',bpm:s.bpm||90,style:'pop',meter:MT[s.meter]?s.meter:'4/4',x:1,text:s.text||'בית:\n[Am]'});keepN()}
+  await recPutBuf(id,f);MEM[id]=f;RC[id]={q:0,name:f.name,on:1,a:s.a||[],...(s.a&&s.a.length?{as:{m:1}}:{})};save('rec',RC);P.list=null;go(id,'p')},
  /* מה שמכונת ההופעות צריכה מהנגן. יחידות: שניות בהקלטה, פעמות בלהקה */
  eng:{ctx:()=>audio(),lat:()=>orig()?psLat():0,P:()=>P,rec:()=>!!orig(),ready:()=>orig()?useB:sReady,out:()=>{audio();return outN()},anc:()=>RC[P.song.id]?.a||[],
   setAnc:a=>{const r=RC[P.song.id];if(!r)return;r.a=a;r.as={m:1};save('rec',RC);last={};paint()},
@@ -4328,4 +4332,31 @@ BX.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!BX.co
 addEventListener('hashchange',()=>{if(location.hash==='#tools'){head();stats()}else{clearTimeout(o.tm);o.pt.forEach(clearTimeout);o.pt=[]}});
 head();show();stats();
 })();
+
+/* 31.12: "המשך מ־1:23" בשיר המקורי. הבעיה: בטלפון הדף נטען מחדש הרבה (אייפון סוגר לשוניות ברקע), ואז ההקלטה חוזרת להתחלה,
+   ומי שתרגל באמצע שיר ארוך צריך לחפש שוב את המקום על הגל. עכשיו המקום שבו ההקלטה נעצרה נשמר לכל שיר בנפרד,
+   וכשפותחים את השיר שוב מופיע מתחת לשורת הזמנים כפתור "המשך מ־1:23" שקופץ לשם ומנגן. הכפתור נעלם כשמתחילים לנגן או מזיזים את המיקום.
+   נשמר רק אחרי נגינה של ההקלטה, רק אחרי 5 שניות ועד 5 שניות לפני הסוף, ולא בתוך לולאה. בסוף השיר המקום נמחק.
+   נשמר בתוך hk.rec (שדה lp לכל שיר), בלי מפתח חדש */
+const lpS={};
+const lpF=x=>Math.floor(x/60)+':'+String(Math.floor(x%60)).padStart(2,'0');
+function lpKeep(){const id=tape.id,R=tape.ok&&id&&RC[id];if(!R||R.on===0)return;if(P.on&&orig())lpS[id]=1;if(!lpS[id]||P.loop||syn)return;
+ const t=el.currentTime,d=el.duration,v=t>5&&!(d>0&&t>d-5)?Math.round(t*10)/10:0;
+ if(v){if(Math.abs((R.lp||0)-v)>=1){R.lp=v;save('rec',RC)}}else if(R.lp!=null){delete R.lp;save('rec',RC)}}
+function lpUi(){const x=$('#lpX');if(!x)return;const id=P.song&&P.song.id,R=id&&RC[id];let v=0;
+ if(R&&R.lp>5&&orig()&&!P.on&&!lpS[id]&&!syn&&!P.loop&&el.currentTime<1){const d=el.duration;v=d>0&&R.lp>d-2?0:R.lp}
+ if(x.hidden!==!v)x.hidden=!v;if(!v)return;const b=$('#lpB'),s='המשך מ־'+lpF(v);if(b.dataset.v!==s){b.dataset.v=s;b.textContent=s}}
+$('#lpB').onclick=()=>{const id=P.song.id,R=RC[id];if(!R||!R.lp||!orig())return;const d=el.duration,t=d>0?Math.min(R.lp,d-1):R.lp;
+ lpS[id]=1;P.loop=null;P.held=false;el.currentTime=t;try{P.wl=lineAt(beat())}catch{}ui();paint();if(!P.on)play();say('ממשיך מ־'+lpF(t))};
+setInterval(()=>{try{const R=tape.id&&RC[tape.id];if(P.on||R&&R.lp!=null&&lpS[tape.id]&&el.currentTime<1)lpKeep()}catch{}},10000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')try{lpKeep()}catch{}});
+addEventListener('pagehide',()=>{try{lpKeep()}catch{}});
+$('#pos').addEventListener('input',()=>{try{const id=tape.id;if(id&&orig())lpS[id]=1;lpUi()}catch{}});
+
+/* 31.12: שירים שצורפו נשארים במכשיר: הדף מבקש מהדפדפן אחסון קבוע (navigator.storage.persist) כשמצרפים קובץ, וכשכבר יש שירים שמורים.
+   בלי זה הדפדפן עלול למחוק את השירים כשחסר מקום, ואז היה צריך לצרף אותם שוב. ובחלון "לנגן עם ההקלטה המקורית" יש קישור לספרייה שלי */
+const psKeep=()=>{try{const S=navigator.storage;if(S&&S.persist&&S.persisted)S.persisted().then(p=>p||S.persist()).catch(()=>{})}catch{}};
+document.addEventListener('change',e=>{const t=e.target;if(t&&t.type==='file')psKeep()},true);
+if(Object.keys(RC).length)psKeep();
+$('#recLb').onclick=e=>{e.preventDefault();try{$('#recD').close()}catch{}location.hash='notebook';setTimeout(()=>{const b=$('#lbB');if(b){b.scrollIntoView({block:'center'});const a=$('#lbA');if(a)a.focus({preventScroll:true})}},250)};
 }

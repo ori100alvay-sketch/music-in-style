@@ -284,6 +284,7 @@ Object.assign(D,{"הפרדה הכי נקייה (חינם)": "Cleanest separation
 Object.assign(D,{"דלג על שקט":"Skip silence","השיר המקורי מתחיל ברגע שלפני הצליל הראשון ונגמר אחרי הצליל האחרון, בלי לחכות בשקט שבקובץ":"The original song starts just before the first sound and ends after the last one, without waiting through the silence in the file","דלג על שקט: השיר המקורי יתחיל ברגע שלפני הצליל הראשון וייגמר אחרי הצליל האחרון":"Skip silence: the original song will start just before the first sound and end after the last one","השיר המקורי יתנגן מההתחלה ועד הסוף, כולל השקט":"The original song will play from start to end, silence included"});
 RX.push([/^דילגתי על השקט בתחילת השיר \((\d+(?:\.\d)?) שניות\)$/,'Skipped the silence at the start of the song ($1 seconds)']);
 
+RX.push([/^המשך מ־(\d+:\d\d)$/,'Resume from $1'],[/^ממשיך מ־(\d+:\d\d)$/,'Resuming from $1']);
 return{D,tr,start};
 })();
 /* תווים על הצוואר */
@@ -503,3 +504,7 @@ Object.assign(MS_I18N.D,{"שטוח":"Flat","רמקול טלפון":"Phone speake
 
 /* האפליקציה במחשב */
 Object.assign(MS_I18N.D,{"מנוע ההפרדה של המחשב נעצר. סגור תוכנות כבדות ונסה שוב":"The computer's separation engine stopped. Close heavy programs and try again","המנוע החזק של המחשב עובד. השיר מתנגן כבר עכשיו, רק אל תסגור את האפליקציה":"The computer's strong engine is working. The song already plays, just keep the app open"});
+
+/* 31.12: המשך מהמקום שבו ההקלטה נעצרה */
+Object.assign(MS_I18N.D,{"ההקלטה נעצרה כאן בפעם הקודמת. לחץ כדי להמשיך מאותו מקום":"The recording stopped here last time. Press to carry on from the same spot"});
+Object.assign(MS_I18N.D,{"יש לך הרבה שירים?":"Have a lot of songs?","הוסף את כולם בבת אחת לספרייה שלי":"add them all at once to My library",". כל קובץ מתחבר לשיר לפי השם שלו ונשמר במכשיר, ולא צריך להעלות אותו שוב.":". Each file is connected to its song by name and kept on this device, so there is no need to upload it again.","כל קובץ מתחבר לשיר לפי השם שלו ונשמר במכשיר, ולא צריך להעלות אותו שוב.":"Each file is connected to its song by name and kept on this device, so there is no need to upload it again."});

@@ -792,3 +792,6 @@ html[dir=ltr] .sheet .own{direction:ltr}
 #wfMk .wfSk button:hover,#wfMk .wfSk button:focus-visible{color:var(--ac)}
 /* 31.12: צליל ההקלטה */
 #recEq{display:grid;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;min-width:0}#recEq[hidden]{display:none}#recEq .eqP{display:flex;flex-wrap:wrap;gap:6px}#recEq .eqP .btn{min-height:32px;padding:4px 12px;font-size:13px;font-weight:300}#recEq .eqP .btn[aria-pressed=true]{color:var(--ch);border-color:var(--ch)}.eqL{display:grid;grid-template-columns:72px 1fr 52px;align-items:center;gap:10px;font-weight:300}.eqL input{width:100%;min-width:0;margin:0}.eqL bdi{text-align:end;color:var(--soft)}#recS #recEq p.eqH{display:block;margin:0;color:var(--soft)}#recEqB .eqN{color:var(--soft);font-weight:300}#recEqB[aria-pressed=true] .eqN{color:var(--ch)}@media print{#recEq,#recEqB{display:none!important}}
+
+/* 31.12: המשך מהמקום שבו ההקלטה נעצרה */
+#lpX{display:flex;justify-content:center;margin:0 0 6px}#lpX[hidden]{display:none}#lpB{min-height:36px;padding-block:4px;font-variant-numeric:tabular-nums;border-color:var(--ch);color:var(--ink);font-weight:300}#lpB::before{content:'';display:inline-block;width:0;height:0;border-block:5px solid transparent;border-left:8px solid var(--ch);margin-inline-end:8px;vertical-align:middle}

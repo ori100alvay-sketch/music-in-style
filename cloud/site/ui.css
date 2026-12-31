@@ -217,3 +217,12 @@ html #song #wfX:not([hidden]){height:40px}
 @media(min-width:641px){html #song[data-mode=p] #sX{display:none}html body #toast{top:calc(70px + env(safe-area-inset-top));bottom:auto}}
 /* the app on the computer has the strong engine itself */
 .inapp #recCo{display:none}#msDesk[hidden],#dkI[hidden]{display:none}
+
+/* the songs folder of the computer, on the home page of the installed app */
+#pcB{display:grid;gap:12px;padding-block:20px 24px}#pcB h2{margin:0;font-size:22px}#pcB p{margin:0}.pcH{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.pcL,.pcF{list-style:none;margin:0;padding:0;display:grid}.pcL{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:18px;background:var(--p1)}
+.pcL li+li,.pcF li+li{border-top:1px solid var(--line)}.pcL button{all:unset;box-sizing:border-box;width:100%;min-height:52px;padding:8px 16px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:12px;align-items:center;cursor:pointer}
+.pcL button:hover{background:var(--line)}.pcL button:focus-visible{outline:2px solid var(--mt,#9bbfbd);outline-offset:-2px}.pcL b{font-weight:500;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pcL span{color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pcL i{font-style:normal;font-size:14px;color:var(--soft);font-variant-numeric:tabular-nums}.pcL .done i{color:var(--mt,#9bbfbd)}
+#pcD{width:min(640px,94vw)}.pcF{max-height:56vh;overflow:auto;margin-block:12px}.pcF li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0}.pcF span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}#dkM[hidden]{display:none}
+.pclib #lbD{display:none}

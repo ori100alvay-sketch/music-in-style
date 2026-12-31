@@ -140,12 +140,90 @@ function match(name, songs) { const f = words(name), fs = ' ' + f.join(' ') + ' 
 window.MSlib = { match, words };
 const box = document.createElement('div'); box.className = 'box'; box.id = 'lbB'; const host = $('#notebook'); if (host) host.insertBefore(box, host.children[1] || null);
 let Q = [], run = false;
-async function libUi() { const L = M.library(); box.innerHTML = `<h3>${T('הספרייה שלי', 'My library')}</h3><p class="small" style="margin:0">${T('בחר פעם אחת את כל קובצי השירים שלך. כל קובץ מחובר לשיר לפי השם שלו ונשמר במכשיר, ומאז חיפוש השיר פותח אותו עם ההקלטה והכלים, בלי להעלות שוב.', 'Choose all your song files once. Each file is connected to its song by name and kept on this device. From then on, searching for the song opens it with the recording and its instruments, with nothing to upload again.')}</p><div class="row"><button class="btn gold" type="button" id="lbA">${T('הוסף שירים', 'Add songs')}</button><input id="lbF" type="file" accept="audio/*,video/mp4,.mp3,.m4a,.wav,.flac,.ogg" multiple hidden></div><p class="small" id="lbS" role="status" style="margin:0"></p>${L.length ? `<ul class="lbR">${L.map(x => `<li><a href="#song-b-${encodeURIComponent(x.id)}" style="color:inherit;text-decoration:none"><b><bdi>${M.esc(x.title)}</bdi></b><small><bdi>${M.esc(x.artist || x.file)}</bdi></small></a><span class="small">${x.stems ? T('מוכן עם כלים', 'Ready with instruments') : T('ההקלטה מוכנה', 'Recording ready')}</span></li>`).join('')}</ul>` : ''}`;
-  $('#lbA').onclick = () => $('#lbF').click(); $('#lbF').onchange = e => add([...e.target.files]); }
+/* 31.12: moving the library to another device, so no song has to be attached again there. "Move to another device" writes every
+   recording in the library into one ZIP without compression, with music-in-style-library.json that says which song each file belongs to.
+   On the other device the same "Add songs" button reads that ZIP: each recording goes to the song with the same id, else the same name,
+   else a new song. Only the recordings travel (the instruments are separated again there by themselves). Nothing leaves the device but the file. */
+const LJ = 'music-in-style-library.json', u8 = (n, b) => { const o = new Uint8Array(b); for (let i = 0; i < b; i++) o[i] = Math.floor(n / 256 ** i) & 255; return o; };
+const MIME = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg', opus: 'audio/ogg', mp4: 'video/mp4', webm: 'audio/webm' };
+async function recOf(id) { const x = await M.get(id); if (!x) return null; if (x instanceof Blob) return x; if (x.v === 3 && x.buf) return new File([x.buf], x.name || 'song', { type: x.type || '' }); return null; }
+async function crcOf(b, say) { let c = 0xFFFFFFFF; const B = 1 << 21; for (let a = 0; a < b.size; a += B) { const u = new Uint8Array(await b.slice(a, a + B).arrayBuffer()); for (let i = 0; i < u.length; i++) c = crcT[(c ^ u[i]) & 255] ^ c >>> 8; say(a + u.length); await new Promise(r => setTimeout(r, 0)); } return (c ^ 0xFFFFFFFF) >>> 0; }
+async function libZip(say) {
+  const items = []; let tot = 0, done = 0;
+  for (const x of M.library()) { let f = null; try { f = await recOf(x.id); } catch (e) { } if (f && f.size) { items.push([x, f]); tot += f.size; } }
+  if (!items.length) return null;
+  const parts = [], dir = [], en8 = new TextEncoder(); let at = 0;
+  const ent = async (name, b) => { const nm = en8.encode(name), crc = await crcOf(b, n => say((done + n) / Math.max(1, tot))), z = b.size, c = u8(crc, 4), h = [...u8(20, 2), ...u8(0x800, 2), 0, 0, 0, 0, 0x21, 0, ...c, ...u8(z, 4), ...u8(z, 4), ...u8(nm.length, 2), 0, 0];
+    parts.push(new Uint8Array([0x50, 0x4b, 3, 4, ...h]), nm, b); dir.push(new Uint8Array([0x50, 0x4b, 1, 2, 20, 0, ...h, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...u8(at, 4)]), nm); at += 30 + nm.length + z; done += z; };
+  const list = items.map(([x, f], i) => { const ext = ((f.name || x.file || '').match(/\.([a-z0-9]{2,5})$/i) || [0, 'mp3'])[1].toLowerCase(), nm = (x.title || 'song').replace(/[\\/:*?"<>|#%&]+/g, ' ').trim().slice(0, 60) || 'song';
+    return { file: 'songs/' + String(i + 1).padStart(3, '0') + ' - ' + nm + '.' + ext, id: x.id, title: x.title, artist: x.artist || '', name: f.name || x.file || nm + '.' + ext, type: f.type || MIME[ext] || '' }; });
+  await ent(LJ, new Blob([JSON.stringify({ app: 'music-in-style', v: 1, at: new Date().toISOString(), songs: list }, null, 1)], { type: 'application/json' }));
+  for (let i = 0; i < items.length; i++) await ent(list[i].file, items[i][1]);
+  let dl = 0; for (const d of dir) dl += d.length;
+  return { n: items.length, b: new Blob([...parts, ...dir, new Uint8Array([0x50, 0x4b, 5, 6, 0, 0, 0, 0, ...u8(dir.length / 2, 2), ...u8(dir.length / 2, 2), ...u8(dl, 4), ...u8(at, 4), 0, 0])], { type: 'application/zip' }) };
+}
+async function libOut(btn) {
+  if (run) return; run = true; btn.disabled = true; const st = $('#lbS'), say = x => { st.textContent = T('מכין את הקובץ ', 'Preparing the file ') + Math.round(Math.min(1, x) * 100) + '%'; };
+  try { const z = await libZip(say); if (!z) st.textContent = T('אין עדיין הקלטות בספרייה', 'There are no recordings in the library yet');
+    else { const d = new Date(), dt = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); save(z.b, 'music-in-style-library-' + dt + '.zip');
+      const mb = z.b.size / 1048576; st.textContent = (z.n === 1 ? T('שיר אחד נשמר בקובץ', 'One song saved in the file') : z.n + ' ' + T('שירים נשמרו בקובץ', 'songs saved in the file')) + ' (' + (mb >= 10 ? Math.round(mb) : mb.toFixed(1)) + ' MB). ' + T('במכשיר השני: ״השירים שלי״, ״הוסף שירים״, ובוחרים את הקובץ.', 'On the other device: “My songs”, “Add songs”, and choose the file.'); } }
+  catch (e) { console.warn('library', e); st.textContent = T('לא הצלחתי ליצור את הקובץ. אולי אין מספיק מקום במכשיר', 'I could not create the file. Maybe there is not enough room on the device'); }
+  run = false; btn.disabled = false; }
+/* reads a ZIP from libZip; null if it is any other ZIP (a ZIP of channels goes on as before) */
+async function libIn(f, all, done, bad) {
+  const tl = new Uint8Array(await f.slice(Math.max(0, f.size - 65557)).arrayBuffer()), tv = new DataView(tl.buffer); let e = -1;
+  for (let i = tl.length - 22; i >= 0; i--) if (tl[i] === 0x50 && tl[i + 1] === 0x4b && tl[i + 2] === 5 && tl[i + 3] === 6) { e = i; break; }
+  if (e < 0) return null; const n = tv.getUint16(e + 10, true), cs = tv.getUint32(e + 12, true), co = tv.getUint32(e + 16, true); if (co + cs > f.size) return null;
+  const cd = new DataView(await f.slice(co, co + cs).arrayBuffer()), E = {}, de = new TextDecoder(); let p = 0;
+  for (let k = 0; k < n && p + 46 <= cd.byteLength; k++) { if (cd.getUint32(p, true) !== 0x02014b50) break; const m = cd.getUint16(p + 10, true), z = cd.getUint32(p + 20, true), nl = cd.getUint16(p + 28, true), xl = cd.getUint16(p + 30, true), cl = cd.getUint16(p + 32, true), off = cd.getUint32(p + 42, true); const nm = de.decode(new Uint8Array(cd.buffer, p + 46, nl)); p += 46 + nl + xl + cl; if (m === 0) E[nm] = { off, z }; }
+  const get = async nm => { const x = E[nm]; if (!x) return null; const h = new DataView(await f.slice(x.off, x.off + 30).arrayBuffer()); if (h.getUint32(0, true) !== 0x04034b50) return null; const a = x.off + 30 + h.getUint16(26, true) + h.getUint16(28, true); return f.slice(a, a + x.z); };
+  const jb = await get(LJ); if (!jb) return null; let J = null; try { J = JSON.parse(await jb.text()); } catch (er) { } if (!J || J.app !== 'music-in-style' || !Array.isArray(J.songs)) return null;
+  let i = 0; for (const it of J.songs) { $('#lbS').textContent = T('מחבר ', 'Connecting ') + (++i) + ' / ' + J.songs.length; const t = String(it.title || '').trim() || dec(String(it.name || 'song')).replace(/\.[^.]+$/, '');
+    try { const b = await get(it.file); if (!b) throw Error('missing'); const s = all.find(x => x.id === it.id) || all.find(x => x.title === t && (x.artist || '') === (it.artist || '')) || match(it.name || '', all) || match(t + ' ' + (it.artist || ''), all) || M.newSong(t); await M.attach(s.id, new File([b], String(it.name || it.file.split('/').pop()), { type: it.type || '' })); done.push(s.id); if (!all.includes(s)) all.push(s); } catch (er) { bad.push(t); } }
+  return true;
+}
+
+async function libUi() { const L = M.library(); box.innerHTML = `<h3>${T('הספרייה שלי', 'My library')}</h3><p class="small" style="margin:0">${T('בחר פעם אחת את כל קובצי השירים שלך. כל קובץ מחובר לשיר לפי השם שלו ונשמר במכשיר, ומאז חיפוש השיר פותח אותו עם ההקלטה והכלים, בלי להעלות שוב.', 'Choose all your song files once. Each file is connected to its song by name and kept on this device. From then on, searching for the song opens it with the recording and its instruments, with nothing to upload again.')}</p><div class="row"><button class="btn gold" type="button" id="lbA">${T('הוסף שירים', 'Add songs')}</button><input id="lbF" type="file" accept="audio/*,video/mp4,.mp3,.m4a,.wav,.flac,.ogg,.zip" multiple hidden>${L.length ? `<button class="btn" type="button" id="lbX">${T('העבר למכשיר אחר', 'Move to another device')}</button>` : ''}</div>${L.length ? `<p class="small" id="lbXh" style="margin:0">${T('״העבר למכשיר אחר״ שומר את כל השירים שבספרייה בקובץ אחד. בטלפון או במחשב השני בוחרים את הקובץ הזה ב״הוסף שירים״, וכל השירים מתחברים לבד, בלי לצרף כל שיר מחדש.', '“Move to another device” saves all the songs in the library in one file. On the other phone or computer, choose that file in “Add songs”, and every song connects by itself, with no need to attach each one again.')}</p>` : ''}<p class="small" id="lbS" role="status" style="margin:0"></p>${L.length ? `<ul class="lbR">${L.map(x => `<li><a href="#song-b-${encodeURIComponent(x.id)}" style="color:inherit;text-decoration:none"><b><bdi>${M.esc(x.title)}</bdi></b><small><bdi>${M.esc(x.artist || x.file)}</bdi></small></a><span class="small">${x.stems ? T('מוכן עם כלים', 'Ready with instruments') : T('ההקלטה מוכנה', 'Recording ready')}</span></li>`).join('')}</ul>` : ''}`;
+  folderUi();
+  $('#lbA').onclick = () => $('#lbF').click(); $('#lbF').onchange = e => { const f = [...e.target.files]; e.target.value = ''; add(f); }; const X = $('#lbX'); if (X) X.onclick = () => libOut(X); keepUi(L.length); }
+/* 31.12: songs that were attached stay on the device. Without persistent storage the browser may clear them when space runs low or after
+   a long time without use, and then the song had to be attached again. The page asks the browser to keep them (navigator.storage.persist),
+   and the library says how many songs are kept and how much room they take */
+async function keepUi(n) { const x = document.createElement('p'); x.className = 'small'; x.id = 'lbP'; x.style.margin = '0'; const o = $('#lbP'); if (o) o.remove(); if (!n) return; $('#lbS').before(x);
+  let p = null, u = 0; try { if (navigator.storage) { p = await navigator.storage.persisted(); if (!p && navigator.storage.persist) p = await navigator.storage.persist(); const e = navigator.storage.estimate && await navigator.storage.estimate(); u = e && e.usage || 0; } } catch (e) { }
+  const mb = u > 0 ? ' (' + (u / 1048576 >= 10 ? Math.round(u / 1048576) : (u / 1048576).toFixed(1)) + ' MB)' : '';
+  x.textContent = (n === 1 ? T('שיר אחד שמור במכשיר', 'One song kept on this device') : n + ' ' + T('שירים שמורים במכשיר', 'songs kept on this device')) + mb + '. ' + (n === 1 ? (p ? T('הדפדפן שומר אותו לתמיד, ואין צורך לצרף אותו שוב.', 'The browser keeps it for good, so there is no need to attach it again.') : T('אם חסר מקום במכשיר, הדפדפן עלול למחוק אותו, ואז צריך לצרף אותו שוב.', 'If the device runs out of room, the browser may clear it, and then it needs attaching again.')) : (p ? T('הדפדפן שומר אותם לתמיד, ואין צורך לצרף אותם שוב.', 'The browser keeps them for good, so there is no need to attach them again.') : T('אם חסר מקום במכשיר, הדפדפן עלול למחוק אותם, ואז צריך לצרף שוב רק את מה שנמחק.', 'If the device runs out of room, the browser may clear them, and then only what was cleared needs attaching again.'))); }
+/* 31.12, from the owner's idea: a songs folder that stays, in the computer app (desk.js). Every song file put in MusicInStyle/songs
+   in the home folder is connected to its song by name each time the app opens, and kept like a file added here. A file whose song
+   already has a recording is left alone, so nothing is replaced by surprise; a file with no song gets a new song in the notebook.
+   Outside the computer app nothing changes. No new key: the library itself remembers which files are in (their names). */
+let fDir = '', fOn = false; const fSeen = new Set();
+function folderUi() { const K = window.MSdesk; if (!K || !K.app) return; const o = $('#lbD'); if (o) o.remove();
+  const x = document.createElement('div'); x.id = 'lbD'; x.className = 'lbD';
+  x.innerHTML = `<h4 style="margin:10px 0 2px">${T('תיקיית השירים במחשב', 'Songs folder on this computer')}</h4><p class="small" style="margin:0">${fDir ? T('שים קובצי שירים בתיקייה', 'Put song files in the folder') + ` <bdi dir="ltr" class="lbDp">${M.esc(fDir)}</bdi>. ` + T('בכל פעם שהאפליקציה נפתחת, כל קובץ חדש בה מתחבר לבד לשיר לפי השם, בלי לבחור אותו כאן. קובץ של שיר שכבר יש לו הקלטה לא מחליף אותה.', 'Each time the app opens, every new file in it connects by itself to its song by name, with nothing to choose here. A file for a song that already has a recording does not replace it.') : T('האפליקציה תיצור תיקייה בשם MusicInStyle/songs בתיקיית הבית שלך. כל קובץ שתשים בה יתחבר לבד לשיר לפי השם, בכל פעם שהאפליקציה נפתחת.', 'The app will make a folder called MusicInStyle/songs in your home folder. Every file you put in it connects by itself to its song by name, each time the app opens.')}</p><div class="row"><button class="btn" type="button" id="lbDs">${fDir ? T('בדוק את התיקייה עכשיו', 'Check the folder now') : T('חבר את תיקיית השירים', 'Connect the songs folder')}</button></div>`;
+  const r = $('#lbXh') || $('#lbB .row'); if (r) r.after(x); $('#lbDs').onclick = () => scan(true); }
+async function scan(ask) {
+  const K = window.MSdesk; if (run || !K || !K.songs) return; const st = () => $('#lbS');
+  const r = await K.songs(ask); if (!r) { if (ask && st()) st().textContent = T('אין גישה לתיקייה. כדי לחבר אותה, אשר לאפליקציה גישה לקבצים במחשב.', 'There is no access to the folder. To connect it, allow the app to use files on this computer.'); return; }
+  const was = fDir; fDir = r.dir; fOn = true; if (!was) folderUi();
+  const L = M.library(), have = new Set(L.map(x => x.file)), used = new Set(L.map(x => x.id)), all = M.songs(), nw = r.files.filter(n => !have.has(n) && (ask || !fSeen.has(n)));
+  if (!nw.length) { if (ask && st()) st().textContent = r.files.length ? T('כל הקבצים שבתיקייה כבר מחוברים.', 'Every file in the folder is already connected.') : T('התיקייה ריקה. שים בה קובצי שירים ולחץ שוב.', 'The folder is empty. Put song files in it and press again.'); return; }
+  run = true; const done = [], kept = [], bad = []; let i = 0;
+  for (const nm of nw) { fSeen.add(nm); if (st()) st().textContent = T('מחבר מהתיקייה ', 'Connecting from the folder ') + (++i) + ' / ' + nw.length;
+    try { const s = match(nm, all); if (s && used.has(s.id)) { kept.push(s.title); continue; }
+      const f = await r.read(nm); if (!f.size) throw Error('empty'); const t = s || M.newSong(dec(nm).replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim() || 'song');
+      await M.attach(t.id, f); used.add(t.id); if (!all.includes(t)) all.push(t); done.push(t.title); } catch (e) { console.warn('folder', e); bad.push(nm); } }
+  run = false; await libUi();
+  const msg = (done.length ? (done.length === 1 ? T('שיר אחד חובר מהתיקייה', 'One song connected from the folder') : done.length + ' ' + T('שירים חוברו מהתיקייה', 'songs connected from the folder')) + '. ' : '') + (kept.length ? T('כבר יש הקלטה, לא הוחלף: ', 'Already has a recording, not replaced: ') + kept.join(', ') + '. ' : '') + (bad.length ? T('לא הצלחתי לקרוא: ', 'Could not read: ') + bad.join(', ') + '. ' : '');
+  if (st()) st().textContent = msg.trim(); if (done.length && !ask) try { M.toast(msg.trim()); } catch (e) { } }
+/* desk.js loads after this file: once it knows it runs in the computer app, show the folder and look in it once, without asking */
+(async () => { let k = 0; while (!(window.MSdesk && MSdesk.ready) && k++ < 40) await new Promise(r => setTimeout(r, 100)); const K = window.MSdesk; if (!K || !K.ready) return;
+  try { await K.ready; } catch (e) { } if (!K.app) return; folderUi(); try { await scan(false); } catch (e) { console.warn('folder', e); } })();
 async function add(F) {
   if (run || !F.length) return; run = true; const all = M.songs(), done = [], bad = []; let i = 0;
+  const G = []; for (const f of F) { let m = null; if (/\.zip$/i.test(f.name) || /zip/i.test(f.type)) { try { m = await libIn(f, all, done, bad); } catch (e) { m = null; } } if (!m) G.push(f); } F = G;
   for (const f of F) { $('#lbS').textContent = T('שומר ', 'Saving ') + (++i) + ' / ' + F.length; const nm = dec(f.name).replace(/\.[^.]+$/, ''); try { const s = match(f.name, all) || M.newSong(nm.replace(/[_]+/g, ' ')); await M.attach(s.id, f); done.push(s.id); } catch (e) { bad.push(nm); } }
-  run = false; await libUi(); $('#lbS').textContent = done.length + ' ' + T('שירים נשמרו', 'songs saved') + (bad.length ? '. ' + T('לא נשמרו, אולי אין מקום: ', 'Not saved, maybe there is no room: ') + bad.join(', ') : '') + '. ' + T('כשפותחים שיר בפעם הראשונה הוא מופרד לכלים לבד, ומאז הוא מוכן.', 'The first time you open a song it is separated by itself, and from then on it is ready.'); }
+  run = false; await libUi(); $('#lbS').textContent = (done.length === 1 ? T('שיר אחד נשמר', 'One song saved') : done.length + ' ' + T('שירים נשמרו', 'songs saved')) + (bad.length ? '. ' + T('לא נשמרו, אולי אין מקום: ', 'Not saved, maybe there is no room: ') + bad.join(', ') : '') + '. ' + T('כשפותחים שיר בפעם הראשונה הוא מופרד לכלים לבד, ומאז הוא מוכן.', 'The first time you open a song it is separated by itself, and from then on it is ready.'); }
 addEventListener('hashchange', () => { if (location.hash === '#notebook' && !run) libUi(); }); libUi();
 window.MSstudio = { analyse, open, res: () => R, midi, wavs, D };
 })();

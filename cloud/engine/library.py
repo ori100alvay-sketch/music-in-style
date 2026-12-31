@@ -18,6 +18,7 @@ H = Path(__file__).resolve().parent
 LIB = H / "library"
 SONGS = Path(os.environ.get("MS_SONGS") or Path.home() / "Desktop" / "Music in Style Songs")
 AUDIO = {".mp3", ".wav", ".m4a", ".flac", ".ogg", ".opus", ".aac", ".wma", ".aif", ".aiff", ".mp4", ".webm", ".mov"}
+OLD = Path.home() / "MusicInStyle" / "songs"  # the first songs folder of the app
 BLOCK, SR = 88200, 44100
 FREE_GB = 20  # leave this much room on the disk
 
@@ -68,7 +69,7 @@ class Library:
         SONGS.mkdir(parents=True, exist_ok=True)
 
     def scan(self):
-        found = list(SONGS.rglob("*")) + [Path(p) for p in load(LIB / "extra.json", [])]
+        found = list(SONGS.rglob("*")) + list(OLD.glob("*")) + [Path(p) for p in load(LIB / "extra.json", [])]
         old, self.st = self.st, {}
         for f in found:
             try:

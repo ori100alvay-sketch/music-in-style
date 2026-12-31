@@ -7,5 +7,5 @@ The installed app (`cloud/site/desk.js`) runs `site_job.py` on the person's own 
 - The model is not in this repository: its weights have no stated licence. Local use only; do not ship it with the site.
 - The browser and the phone use the lighter in-page model in `cloud/site/sep`.
 
-- `library.py`: prepares every song of the songs folder (`~/Desktop/Music in Style Songs`) while the app is open: instruments, chords (`chords.py`), words
+- `library.py`: prepares every song of the songs folder (`~/Desktop/Music in Style Songs`, and the older `~/MusicInStyle/songs`) while the app is open: instruments, chords (`chords.py`), words
   (`get_words_model.py` fetches the speech model once) and the page (`sheet.py`). More packages: `soundfile soxr imageio-ffmpeg librosa onnxruntime faster-whisper`.
