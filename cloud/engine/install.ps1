@@ -4,7 +4,7 @@
 & {
   $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-  $at = if ($env:MS_AT) { $env:MS_AT } else { '@@AT@@' }
+  $at = if ($env:MS_AT) { $env:MS_AT } else { 'd317801a32862b91262fede63d3cb6950d2e24da' }
   $raw = "https://raw.githubusercontent.com/ori100alvay-sketch/music-in-style/$at/cloud/engine"
   $hf = 'https://huggingface.co'
   $p = if ($env:MS_DIR) { $env:MS_DIR } else { Join-Path $HOME 'MusicInStyle\stems-pro' }
