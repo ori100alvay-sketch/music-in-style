@@ -12,6 +12,7 @@ import { mergeResults } from './search/merge.js';
 import { demucsProvider } from './stems/replicate-demucs.js';
 import { lalalProvider } from './stems/lalal.js';
 import { workerProvider } from './stems/demucs-worker.js';
+import { pullWorkerProvider } from './stems/pull-worker.js';
 import { ALLOWED_STEMS } from './stems/names.js';
 import { magicChordsProvider } from './chords/magicchords.js';
 import { replicateChordsProvider } from './chords/replicate-chords.js';
@@ -43,6 +44,7 @@ export function createApp(config, deps = {}) {
     : null;
   const stemsProviders = {
     worker: workerProvider({ fetch: fetchImpl, config, now, sleep: deps.sleep }),
+    pull: pullWorkerProvider({ config, now }),
     replicate: demucsProvider({ fetch: fetchImpl, config }),
     lalal: lalalProvider({ fetch: fetchImpl, config }),
   };
@@ -164,7 +166,7 @@ export function createApp(config, deps = {}) {
   }
 
   function stemsNote(job) {
-    if (job.provider === 'demucs-worker') {
+    if (job.provider === 'demucs-worker' || job.provider === 'pull-worker') {
       { const names = (job.stems || []).map((x) => x.name); const gp = names.includes('guitar') || names.includes('piano'); return `Your Demucs worker returned ${names.length} stems: ${names.join(', ')}${gp ? '' : ' (guitar and piano are inside "other")'}. This server keeps them for ${config.jobTtlMinutes} minutes, or until it restarts.`; }
     }
     return 'Download or cache the stems soon: the engine keeps them for a limited time (Replicate about 1 hour, LALAL.AI about 24 hours).';
@@ -328,6 +330,7 @@ export function createApp(config, deps = {}) {
         limits: { maxUploadMb: config.maxUploadMb, maxJobsPerDay: config.maxJobsPerDay },
       });
     }
+    if (p.startsWith('/api/worker/')) return stemsProviders.pull.handle(req, res, url);
     if (m === 'GET' && p === '/api/search') return search(req, res, url);
     if (m === 'POST' && p === '/api/uploads') {
       requireToken(req);
