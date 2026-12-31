@@ -215,3 +215,5 @@ html #song:has(#more[hidden]) #wfMk{display:none}
 html #song #wfX:not([hidden])+#pos{position:absolute;width:1px;height:1px;min-height:0;margin:0;opacity:0;overflow:hidden;clip-path:inset(50%)}
 html #song #wfX:not([hidden]){height:40px}
 @media(min-width:641px){html #song[data-mode=p] #sX{display:none}html body #toast{top:calc(70px + env(safe-area-inset-top));bottom:auto}}
+/* the app on the computer has the strong engine itself */
+.inapp #recCo{display:none}#msDesk[hidden],#dkI[hidden]{display:none}

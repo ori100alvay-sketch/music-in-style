@@ -1,0 +1,42 @@
+/* Music in Style: simple mode (html.simple, on by default; "Show all the tools" in More turns it off).
+   Hides advanced controls only. Every one of them is still in the app: in stage mode, in More, or with the switch. */
+
+/* home: title, search, recommendations and the song list. The sample band, its presets and the fine filters wait. */
+html.simple #home .hero .desk,
+html.simple #home .hero .mvr,
+html.simple #home .hero .bar>.btn,
+html.simple #home .hero .bar>span,
+html.simple #lfx { display: none !important; }
+html.simple #home .hero .bar { justify-content: flex-start; }
+
+/* song: play, speed, key, text size, loop and the view switch stay. */
+html.simple body:not(.stage) #bLk,
+html.simple body:not(.stage) #bSun,
+html.simple #sX [data-yt],
+html.simple #sX [data-prt],
+html.simple #sX .rpB,
+html.simple #trr #bI,
+html.simple #trr .lvg,
+html.simple #trr #bH2 { display: none !important; }
+
+/* tools: one calm list of titles; each opens in place */
+html.simple #tjN { display: none !important; }
+html.simple #tools>.box.acc { padding-block: 0; }
+html.simple #tools>.box.acc>.accH {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 60px; margin: 0; padding-block: 16px; cursor: pointer; user-select: none; -webkit-user-select: none;
+}
+html.simple #tools>.box.acc>.accH::after {
+  content: ""; flex: none; width: 10px; height: 10px;
+  border-inline-end: 2px solid var(--soft); border-block-end: 2px solid var(--soft);
+  transform: rotate(45deg); transition: transform .2s var(--ease, ease); margin-block-start: -4px;
+}
+html.simple #tools>.box.acc.open>.accH::after { transform: rotate(-135deg); margin-block-start: 4px; }
+html.simple #tools>.box.acc:not(.open)>*:not(.accH) { display: none !important; }
+html.simple #tools>.box.acc.open { padding-block-end: clamp(18px, 3.6vw, 26px); }
+html.simple #tools>.box.acc+.box.acc { margin-top: 8px; }
+html.simple #tools>.box.acc>.accH:focus-visible { outline: 2px solid var(--ac2); outline-offset: -2px; border-radius: 12px; }
+@media (prefers-reduced-motion: reduce) { html.simple #tools>.box.acc>.accH::after { transition: none; } }
+
+/* the switch in More */
+#msSimple { border-top: .5px solid var(--line2, rgba(255,255,255,.14)); margin-top: 4px; }
