@@ -9,3 +9,6 @@ The installed app (`cloud/site/desk.js`) runs `site_job.py` on the person's own 
 
 - `library.py`: prepares every song of the songs folder (`~/Desktop/Music in Style Songs`, and the older `~/MusicInStyle/songs`) while the app is open: instruments, chords (`chords.py`), words
   (`get_words_model.py` fetches the speech model once) and the page (`sheet.py`). More packages: `soundfile soxr imageio-ffmpeg librosa onnxruntime faster-whisper`.
+- Second pass (`engine.Polish`): when no song waits, the voice is made again as the mean of three networks, and what is left goes to the instruments that
+  sound at that moment. Measured on 6 studio songs: voice +0.8 dB, the song without the voice +0.8 dB, better in every song. It needs `models/voice.onnx`
+  (BS-Roformer-Resurrection) and `models/ep.onnx` (ep317, 1336 frames), made with `export_roformer.py`. Their weights have no stated licence, so they are not kept here.

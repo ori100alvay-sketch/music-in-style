@@ -62,3 +62,45 @@ class Engine:
         r = self.req.infer({"spec_real": z.real[None], "spec_imag": z.imag[None]})
         re, im = (np.asarray(r[o], np.float32)[0] for o in self.model.outputs)
         return istft(re + 1j * im, self.hop)
+
+
+def share(x, y, v):
+    """x [2, SEG] the song, y [6, 2, SEG] its parts, v [2, SEG] a better voice -> the six parts with that voice. What the old voice
+    held too much of, and what no part held, goes to the instruments that sound at that moment and pitch, not to one of them."""
+    vi, oi = STEMS.index("vocals"), STEMS.index("other")
+    ix = [i for i in range(6) if i != vi]
+    z = np.stack([stft(y[i]) for i in ix])
+    left = stft(x - v) - z.sum(0)
+    m = np.abs(z) + 1e-7
+    m /= m.sum(0)
+    o = y.copy()
+    o[ix] = istft(z + left * m)
+    o[vi] = v
+    o[oi] += x - o.sum(0)
+    return o
+
+
+VOICES = [("voice.onnx", 512), ("ep.onnx", 441)]  # networks for the voice alone, when they are on this computer
+
+
+class Polish:
+    """A second pass over a separated song, for the voice and for what stays without it: the mean of three networks.
+    It stands in for Engine in site_job.split, which asks for the passages one after the other, `step` apart, from `start`."""
+
+    def __init__(self, parts, start, step):
+        self.nets = [Engine(model=HERE / "models" / f, hop=h) for f, h in VOICES]
+        self.parts = parts  # (first sample, last sample) -> float32 [6, 2, n], in the order of STEMS
+        self.at, self.step = start, step
+
+    @staticmethod
+    def ready():
+        return all((HERE / "models" / f).exists() for f, _ in VOICES)
+
+    def window(self, x):
+        y = self.parts(self.at, self.at + SEG)
+        if y.shape[-1] < SEG:
+            y = np.pad(y, ((0, 0), (0, 0), (0, SEG - y.shape[-1])))
+        self.at += self.step
+        vs = [n.window(x)[0] for n in self.nets]
+        good = [v for v in vs if np.isfinite(v).all()]
+        return share(x, y, sum(good, y[STEMS.index("vocals")]) / (1 + len(good)))

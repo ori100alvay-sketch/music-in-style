@@ -942,7 +942,7 @@ document.addEventListener('visibilitychange',()=>{if(!sepOn)return;if(document.v
 const sepHas=()=>new Promise(ok=>{try{const r=indexedDB.open('mis-sep',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onerror=()=>ok(false);r.onsuccess=()=>{const d=r.result;try{const q=d.transaction('f','readonly').objectStore('f').getKey('htdemucs6-h-2');q.onsuccess=()=>{d.close();ok(q.result!==undefined)};q.onerror=()=>{d.close();ok(false)}}catch{d.close();ok(false)}}}catch{ok(false)}});
 async function aiLocal(f,say,id){const tries=+load('aiX3',0)||0;save('aiX3',tries+1);try{let r;try{r=await aiRun(f,say,id)}catch(e){if(!(e&&e.par&&!e.net))throw e;r=await aiRun(f,say,id,1)}/* שני המנועים נכשלו יחד (למשל זיכרון): פעם אחת עם מנוע אחד */save('aiX3',0);return r}catch(e){if(e&&e.net)save('aiX3',tries);throw e}}
 async function aiRun(f,say,id,one){
- const dk=window.MSdesk?await MSdesk.get().catch(()=>null):null;/* desk.js: האפליקציה במחשב מפרידה במנוע החזק. בכל מקום אחר זה null, והדף מפריד בעצמו */
+ if(window.MSdesk)MSdesk.song=id;const dk=window.MSdesk?await MSdesk.get().catch(()=>null):null;/* desk.js: האפליקציה במחשב מפרידה במנוע החזק. בכל מקום אחר זה null, והדף מפריד בעצמו */
  let A;try{A=await decAny(f,44100)}catch(e){throw e&&e.ui?e:aiErr('לא הצלחתי לקרוא את קובץ השמע. נסה MP3 או M4A')}
  const i16=async x=>{const o=new Int16Array(x.length);for(let i=0;i<o.length;i++){const v=x[i]*32768;o[i]=v>=32767?32767:v<=-32768?-32768:Math.round(v);if(!(i&1048575))await rest()}return o};
  const L=await i16(A.getChannelData(0)),R=A.numberOfChannels>1?await i16(A.getChannelData(1)):L.slice();A=null;
@@ -986,9 +986,11 @@ window.MSst={onUi:null,refresh:()=>{ui();sepUi()},auto:()=>{if(tape.ok&&tape.id=
  separate:()=>{if(!orig()||busy)return false;$('#aiB').click();return!!busy},ai:()=>{if(!orig()||busy)return false;$('#aiB').click();return!!busy},
  songs:()=>all(),
  /* שירים מהתיקייה שבמחשב (desk.js): דף עם אקורדים ומילים שנכתב מתוך השיר, וההקלטה עצמה. שיר שכבר נפתח לא נכתב מחדש, כדי שתיקונים יישמרו */
- pcHas:k=>!!(notes.some(n=>n.id==='npc'+k)&&RC['npc'+k]),pcGo:k=>{P.list=null;go('npc'+k,'p')},
- pcAdd:async(k,s,f)=>{const id='npc'+k;if(!notes.some(n=>n.id===id)){notes.unshift({id,title:s.title||'שיר',artist:s.artist||'',key:s.key||'Am',bpm:s.bpm||90,style:'pop',meter:MT[s.meter]?s.meter:'4/4',x:1,text:s.text||'בית:\n[Am]'});keepN()}
-  await recPutBuf(id,f);MEM[id]=f;RC[id]={q:0,name:f.name,on:1,a:s.a||[],...(s.a&&s.a.length?{as:{m:1}}:{})};save('rec',RC);P.list=null;go(id,'p')},
+ pcHas:k=>!!(notes.some(n=>n.id==='npc'+k)&&RC['npc'+k]),pcGo:k=>{const id='npc'+k;P.list=null;go(id,'p');if(RC[id]?.en==='up')setTimeout(()=>{if(P.song.id===id&&tape.ok&&tape.id===id&&!P.on&&!busy){delete AUTS[id];autoSep(id)}},400)},
+ /* המחשב הכין גרסה נקייה יותר של הערוצים: בפתיחה הבאה של השיר היא מחליפה את הקודמת (autoSep) */
+ pcSee:(k,v)=>{const id='npc'+k,r=RC[id];if(r&&ST[id]&&(r.pv||1)<v&&!busy){r.pv=v;r.en='up';delete AUTS[id];save('rec',RC);if(P.song.id===id&&!P.on&&!$('#song').hidden&&orig()&&tape.ok&&tape.id===id)autoSep(id)}},
+ pcAdd:async(k,v,s,f)=>{const id='npc'+k;if(!notes.some(n=>n.id===id)){notes.unshift({id,title:s.title||'שיר',artist:s.artist||'',key:s.key||'Am',bpm:s.bpm||90,style:'pop',meter:MT[s.meter]?s.meter:'4/4',x:1,text:s.text||'בית:\n[Am]'});keepN()}
+  await recPutBuf(id,f);MEM[id]=f;RC[id]={q:0,pv:v,name:f.name,on:1,a:s.a||[],...(s.a&&s.a.length?{as:{m:1}}:{})};save('rec',RC);P.list=null;go(id,'p')},
  /* מה שמכונת ההופעות צריכה מהנגן. יחידות: שניות בהקלטה, פעמות בלהקה */
  eng:{ctx:()=>audio(),lat:()=>orig()?psLat():0,P:()=>P,rec:()=>!!orig(),ready:()=>orig()?useB:sReady,out:()=>{audio();return outN()},anc:()=>RC[P.song.id]?.a||[],
   setAnc:a=>{const r=RC[P.song.id];if(!r)return;r.a=a;r.as={m:1};save('rec',RC);last={};paint()},

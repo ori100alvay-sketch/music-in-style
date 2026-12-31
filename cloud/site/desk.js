@@ -97,24 +97,24 @@
   M.list = null; let W2 = null, tries = 0, home = '', sdir = '', opening = '';
   const norm = x => String(x || '').toLowerCase().replace(/[^a-z0-9א-ת]/g, '');
   const sigOf = (L, R) => { let a = 2166136261, b = 5381; const n = L.length, s = Math.max(1, Math.floor(n / 20000)); for (let i = 0; i < n; i += s) { a = Math.imul(a ^ (L[i] & 65535), 16777619); b = (Math.imul(b, 33) + (R[i] & 65535)) | 0; } return n + ':' + (a >>> 0).toString(36) + ':' + (b >>> 0).toString(36); };
-  async function ready4(L, R) { if (!M.list) return ''; const g = sigOf(L, R), x = M.list.find(q => q.sig === g && /^(chords|words|done)$/.test(q.step)); return x ? P(dir, 'library', x.k) : ''; }
+  async function ready4(L, R) { if (!M.list) return ''; /* by the song itself: a browser decodes loud samples one step away from the file, so the mark alone can miss */ const g = sigOf(L, R), x = M.list.find(q => (q.sig === g || 'npc' + q.k === M.song && q.n === L.length) && /^(chords|words|done)$/.test(q.step)); return x ? P(dir, 'library', x.k) : ''; }
   const jr = async (f, d) => { try { return JSON.parse(await D.fs.readFile(f, 'utf8')); } catch (e) { return d; } };
   async function lib() {
     if (W2 || !await D.fs.exists(P(dir, 'library.py')).catch(() => false)) return;
     home = await D.os.homedir(); sdir = P(home, 'Desktop', 'Music in Style Songs'); document.documentElement.classList.add('pclib');
     let t = ''; const p = W2 = D.childProcess.spawn(P(dir, '.venv', win ? 'Scripts' : 'bin', win ? 'python.exe' : 'python'), ['-u', P(dir, 'library.py')], { cwd: dir, env: { PYTHONUTF8: '1' } });
-    p.stdout.on('data', c => { t += c; let i; while ((i = t.indexOf('\n')) >= 0) { const l = t.slice(0, i).trim(); t = t.slice(i + 1); if (l.startsWith('S ')) try { M.list = JSON.parse(l.slice(2)); box(); near(); } catch (e) { } } });
+    p.stdout.on('data', c => { t += c; let i; while ((i = t.indexOf('\n')) >= 0) { const l = t.slice(0, i).trim(); t = t.slice(i + 1); if (l.startsWith('S ')) try { M.list = JSON.parse(l.slice(2)); box(); near(); for (const q of M.list) if (q.v > 1) MSst.pcSee(q.k, q.v); } catch (e) { } } });
     p.stderr.on('data', c => console.warn('songs', String(c).slice(0, 400)));
     const over = () => { if (W2 !== p) return; W2 = null; if (tries++ < 3) setTimeout(lib, 10000 * tries); }; p.on('exit', over); p.on('error', over);
   }
-  const STEP = q => q.err === 'disk' ? T('אין מספיק מקום פנוי במחשב', 'Not enough free disk space') : q.step === 'done' ? T('מוכן', 'Ready') : q.step === 'bad' ? T('הקובץ לא נפתח', 'The file could not be read') : q.step === 'wait' ? T('בתור', 'In line') : (q.step === 'chords' ? T('מזהה אקורדים', 'Finding the chords') : q.step === 'words' ? T('כותב את המילים', 'Writing the words') : T('מפריד לכלים', 'Separating')) + ' ' + Math.round(100 * (q.p || 0)) + '%';
+  const STEP = q => q.err === 'disk' ? T('אין מספיק מקום פנוי במחשב', 'Not enough free disk space') : q.step === 'done' ? (q.q != null ? T('מוכן, משתפר ', 'Ready, improving ') + Math.round(100 * q.q) + '%' : q.v > 1 ? T('מוכן, איכות מלאה', 'Ready, full quality') : T('מוכן', 'Ready')) : q.step === 'bad' ? T('הקובץ לא נפתח', 'The file could not be read') : q.step === 'wait' ? T('בתור', 'In line') : (q.step === 'chords' ? T('מזהה אקורדים', 'Finding the chords') : q.step === 'words' ? T('כותב את המילים', 'Writing the words') : T('מפריד לכלים', 'Separating')) + ' ' + Math.round(100 * (q.p || 0)) + '%';
   function box() {
     let B = document.getElementById('pcB'); const H = document.querySelector('#home>.hero'); if (!M.app || !H) return;
     if (!B) { B = document.createElement('div'); B.id = 'pcB'; B.className = 'wrap'; H.after(B); B.addEventListener('click', click); }
     const L = M.list, ask = !M.on && M.can !== 'none', n = (L || []).filter(q => q.step === 'done').length;
     const h = `<div class="pcH"><h2>${T('השירים מהמחשב', 'Songs from this computer')}</h2>${L && L.length ? `<span class="small">${T(`${n} מוכנים מתוך ${L.length}`, `${n} of ${L.length} ready`)}</span>` : ''}</div>` +
       (ask ? `<p class="small">${T('כדי להפריד שירים מהמחשב, האפליקציה צריכה אישור גישה.', 'To separate songs from the computer, the app needs your permission.')}</p><button class="btn gold" data-pc="ask">${T('אשר גישה', 'Allow access')}</button>` :
-        `<p class="small">${T('שים שירים בתיקייה. כל שיר יופרד לכלים ויקבל אקורדים ומילים לבד, כל עוד האפליקציה פתוחה.', 'Put songs in the folder. Each one is separated and gets chords and words by itself, while the app is open.')}</p><div class="row"><button class="btn gold" data-pc="dir">${T('פתח את תיקיית השירים', 'Open the songs folder')}</button><button class="btn" data-pc="find">${T('הוסף מהמוזיקה וההורדות', 'Add from Music and Downloads')}</button></div>`) +
+        `<p class="small">${T('שים שירים בתיקייה. כל שיר יופרד לכלים ויקבל אקורדים ומילים לבד, כל עוד האפליקציה פתוחה. כשאין שירים בתור, הצליל של השירים המוכנים ממשיך להשתפר.', 'Put songs in the folder. Each one is separated and gets chords and words by itself, while the app is open. When no song waits, the sound of the ready songs keeps improving.')}</p><div class="row"><button class="btn gold" data-pc="dir">${T('פתח את תיקיית השירים', 'Open the songs folder')}</button><button class="btn" data-pc="find">${T('הוסף מהמוזיקה וההורדות', 'Add from Music and Downloads')}</button></div>`) +
       (L && L.length ? `<ul class="pcL">${L.map(q => `<li class="${q.step}"><button data-pk="${ESC(q.k)}"${opening === q.k ? ' aria-busy="true"' : ''}><b>${ESC(q.title)}</b><span>${ESC(q.artist)}</span><i>${opening === q.k ? T('פותח…', 'Opening…') : STEP(q)}</i></button></li>`).join('')}</ul>` : '');
     if (B.dataset.h !== h) { const f = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.pk : ''; B.dataset.h = h; B.innerHTML = h; if (f) { const b = B.querySelector(`[data-pk="${f}"]`); if (b) b.focus({ preventScroll: true }); } }
   }
@@ -137,7 +137,7 @@
     try {
       const sh = await jr(P(d, 'sheet.json'), null), A = []; for (let i = 0; await D.fs.exists(P(d, 'song.' + i)); i++) A.push(await D.fs.readFile(P(d, 'song.' + i)));
       if (!A.length) throw Error('song');
-      await MSst.pcAdd(k, sh || { title: q.title, artist: q.artist, key: 'Am', bpm: 90, meter: '4/4', text: '', a: [] }, new File(A, (q.artist ? q.artist + ' - ' : '') + q.title + '.flac', { type: 'audio/flac' }));
+      await MSst.pcAdd(k, q.v || 1, sh || { title: q.title, artist: q.artist, key: 'Am', bpm: 90, meter: '4/4', text: '', a: [] }, new File(A, (q.artist ? q.artist + ' - ' : '') + q.title + '.flac', { type: 'audio/flac' }));
     } finally { opening = ''; box(); }
   }
   /* songs that are already on the computer: Music, Downloads and the desktop, one folder deep */

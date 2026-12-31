@@ -93,7 +93,7 @@ class Library:
 
     def show(self):
         L = sorted(self.st.values(), key=lambda s: -s["at"])
-        t = json.dumps([{q: s.get(q) for q in ("k", "title", "artist", "step", "p", "sig", "n", "err")} for s in L], ensure_ascii=False)
+        t = json.dumps([{q: s.get(q) for q in ("k", "title", "artist", "step", "p", "sig", "n", "err", "v", "q")} for s in L], ensure_ascii=False)
         if t != self.shown:
             self.shown = t
             print("S " + t, flush=True)
@@ -108,6 +108,69 @@ class Library:
         n = load(LIB / "next.json", None)
         L = [s for s in self.st.values() if s["step"] not in ("done", "bad")]
         return min(L, key=lambda s: (s["k"] != n, s["step"] == "wait", -s["at"])) if L else None
+
+    def rough(self):
+        """nothing waits: the newest song whose second pass is not done"""
+        import engine as E
+        if not E.Polish.ready():
+            return None
+        L = [s for s in self.st.values() if s["step"] == "done" and s.get("v", 1) < 2 and s.get("bad", 0) < 2]
+        return min(L, key=lambda s: (not s.get("q"), -s["at"])) if L else None
+
+    def polish(self, s):
+        """the second pass (engine.Polish) into c<k>.pcm; when all of it is there it takes the place of b<k>.pcm"""
+        import soundfile as sf
+        import engine as E
+        import site_job as J
+        d = LIB / s["k"]
+        x = sf.read(d / "song.flac", dtype="int16")[0]
+        n = -(-len(x) // BLOCK)
+        size = lambda i: min(BLOCK, len(x) - i * BLOCK) * 24
+        ok = lambda c, i: (d / f"{c}{i}.pcm").exists() and (d / f"{c}{i}.pcm").stat().st_size == size(i)
+        # a swap that was cut in the middle: go on with it
+        if not (d / "swap").exists():
+            back = [J.ORDER.index(q) for q in E.STEMS]
+
+            def parts(a, b):
+                b = min(b, len(x))
+                y = np.concatenate([np.fromfile(d / f"b{i}.pcm", "<i2").reshape(6, -1, 2) for i in range(a // BLOCK, (b - 1) // BLOCK + 1)], 1)
+                y = y[back][:, a - a // BLOCK * BLOCK:][:, :b - a]
+                return y.transpose(0, 2, 1).astype(np.float32) / 32768
+
+            k = 0
+            while k < n and ok("c", k):
+                k += 1
+            if k < n:
+                self.eng = None  # room in memory for the other networks
+                step = int(E.SEG * (1 - .15))
+                e = E.Polish(parts, max(0, k * BLOCK - (E.SEG - step)), step)
+                rest, at = [np.zeros((6, 0, 2), "<i2")], [k]
+
+                def emit(y):
+                    y = np.concatenate([rest[0], y], 1)
+                    while y.shape[1] >= BLOCK or at[0] == n - 1 and y.shape[1] * 24 == size(n - 1):
+                        t = d / "c.tmp"
+                        y[:, :BLOCK].tofile(t)
+                        os.replace(t, d / f"c{at[0]}.pcm")
+                        at[0] += 1
+                        y = y[:, BLOCK:]
+                    rest[0] = y
+                    self.set(s, q=round(at[0] / n, 3))
+                    self.scan()
+                    if at[0] < n and self.first():
+                        raise Later  # a new song comes before a second pass
+                    self.give_way(s)
+
+                J.split(x, k * BLOCK, e, .15, emit)
+                del e
+            if not all(ok("c", i) for i in range(n)):
+                raise RuntimeError("second pass")
+            (d / "swap").touch()
+        for i in range(n):
+            if (d / f"c{i}.pcm").exists():
+                os.replace(d / f"c{i}.pcm", d / f"b{i}.pcm")
+        self.set(s, v=2, q=None)
+        (d / "swap").unlink()
 
     def give_way(self, s):
         """the app separates a song itself: wait. Another song was asked for: go to it"""
@@ -230,6 +293,17 @@ class Library:
             self.scan()
             self.show()
             s = self.first()
+            again = None if s else self.rough()
+            if again:
+                try:
+                    self.polish(again)
+                except Later:
+                    pass
+                except Exception:
+                    import traceback
+                    traceback.print_exc()
+                    self.set(again, bad=again.get("bad", 0) + 1)
+                continue
             if not s:
                 if once:
                     return
